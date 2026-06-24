@@ -27,6 +27,8 @@ base {
 }
 
 loom {
+    accessWidenerPath = file("src/main/resources/skyblock.accesswidener")
+
     // Single source set (like Odin). MC 26.x publishes only V1 intermediary, which Loom can only
     // apply to a single merged Minecraft jar — splitEnvironmentSourceSets() would force a split
     // client jar and fail with "V1 mappings only support single jar minecraft providers".
@@ -66,6 +68,17 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // NanoVG for the custom dashboard. MC 26.x removed immediate-mode GuiGraphics, so (like Odin)
+    // the GUI is drawn with LWJGL NanoVG. The core LWJGL is provided by Minecraft; we add the
+    // nanovg module + its natives and bundle them into the jar with `include`.
+    def lwjglVersion = project.lwjgl_version
+    implementation "org.lwjgl:lwjgl-nanovg:${lwjglVersion}"
+    include "org.lwjgl:lwjgl-nanovg:${lwjglVersion}"
+    ["natives-windows", "natives-linux", "natives-macos", "natives-macos-arm64"].each { os ->
+        implementation "org.lwjgl:lwjgl-nanovg:${lwjglVersion}:${os}"
+        include "org.lwjgl:lwjgl-nanovg:${lwjglVersion}:${os}"
+    }
 }
 
 processResources {

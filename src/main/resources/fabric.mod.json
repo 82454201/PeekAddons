@@ -20,6 +20,7 @@
   "mixins": [
     "skyblock.mixins.json"
   ],
+  "accessWidener": "skyblock.accesswidener",
   "depends": {
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",

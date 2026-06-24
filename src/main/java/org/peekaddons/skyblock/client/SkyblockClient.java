@@ -3,8 +3,11 @@ package org.peekaddons.skyblock.client;
 import java.util.List;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 
 import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.gui.Keybinds;
+import org.peekaddons.skyblock.client.gui.render.NVGPIPRenderer;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.dungeon.DungeonManager;
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase;
@@ -27,8 +30,11 @@ public class SkyblockClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PeekConfig.get();   // load config from disk (or create defaults)
-        // GUI/keybind registration is paused while the dashboard is rewritten for the MC 26.x
-        // render pipeline (NanoVG) — see pending-nanovg-gui/.
+
+        // Register the NanoVG picture-in-picture renderer so the dashboard can draw, then the keybind.
+        PictureInPictureRendererRegistry.register(context -> new NVGPIPRenderer(context.bufferSource()));
+        Keybinds.register();
+
         DUNGEON.register();
 
         // Debug listener — proves the state machine works and marks where the F7 waypoint
