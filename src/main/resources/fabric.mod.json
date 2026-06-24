@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "skyblock",
+  "version": "${version}",
+  "name": "peekaddons",
+  "description": "",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/skyblock/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "org.peekaddons.skyblock.client.SkyblockClient"
+    ],
+    "main": [
+      "org.peekaddons.skyblock.Skyblock"
+    ]
+  },
+  "mixins": [
+    "skyblock.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}
