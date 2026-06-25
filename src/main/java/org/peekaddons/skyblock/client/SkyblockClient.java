@@ -6,6 +6,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 
 import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.command.Commands;
 import org.peekaddons.skyblock.client.gui.Keybinds;
 import org.peekaddons.skyblock.client.gui.render.NVGPIPRenderer;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
@@ -35,6 +36,7 @@ public class SkyblockClient implements ClientModInitializer {
         // Register the NanoVG picture-in-picture renderer so the dashboard can draw, then the keybind.
         PictureInPictureRendererRegistry.register(context -> new NVGPIPRenderer(context.bufferSource()));
         Keybinds.register();
+        Commands.register();
 
         DUNGEON.register();
 
