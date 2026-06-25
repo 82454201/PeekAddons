@@ -1,12 +1,12 @@
 package org.peekaddons.skyblock.client.parser;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import com.mojang.authlib.GameProfile;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -21,27 +21,30 @@ import org.peekaddons.skyblock.client.util.TextUtil;
  * Reads the in-game tab list (player list) to determine each party member's dungeon class.
  *
  * <p>This is the same data source Odin / SkyHanni use: it is real-time, free, and needs no
- * Hypixel API key. In a dungeon, each member's tab entry looks roughly like:
- * <pre>[MVP+] Username (Mage 50)</pre>
- * so we extract the trailing {@code (Class Level)} segment.
- *
- * <p>NOTE: the exact tab format should be verified against the live game; the regex below is
- * deliberately tolerant (case-insensitive, accepts roman or arabic levels) so small format
- * differences do not break detection.
+ * Hypixel API key. The catch (confirmed on the live game): Hypixel does NOT put the class on the
+ * player's own tab entry — it renders the party column on <i>decorative</i> tab entries whose
+ * profiles are not the players. A party line looks like:
+ * <pre>[438] Peek82454201 ✭♲ (Tank XXXIV)</pre>
+ * so we read the username and {@code (Class Level)} straight from the display text, and identify the
+ * local player by matching that username (not by the entry's profile UUID, which is a fake).
  */
 public final class TabListParser {
 
-    /** Captures the {@code (Class Level)} suffix, e.g. {@code (Healer V)} or {@code (Healer 50)}. */
+    /** Captures the {@code (Class Level)} suffix, e.g. {@code (Healer V)} or {@code (Tank XXXIV)}. */
     private static final Pattern CLASS_PATTERN =
             Pattern.compile("\\((Archer|Berserk|Healer|Mage|Tank)\\s+([IVXLCDM]+|\\d+)\\)",
                     Pattern.CASE_INSENSITIVE);
+
+    /** Strips one or more leading bracket tags (catacombs level, rank) before the username. */
+    private static final Pattern LEADING_TAGS = Pattern.compile("^(\\[[^\\]]*\\]\\s*)+");
 
     private TabListParser() {
     }
 
     /**
      * Snapshots the current tab list and returns every entry from which a dungeon class could be
-     * parsed. Players with no class suffix (e.g. in a normal lobby) are skipped.
+     * parsed. Non-party entries (stats columns, mobs, the bare player entry) have no class suffix and
+     * are skipped.
      */
     public static List<DungeonPlayer> parse() {
         Minecraft mc = Minecraft.getInstance();
@@ -50,15 +53,15 @@ public final class TabListParser {
             return List.of();
         }
 
-        UUID selfId = mc.player != null ? mc.player.getUUID() : null;
+        String selfName = mc.player != null ? mc.player.getGameProfile().name() : null;
         List<DungeonPlayer> players = new ArrayList<>();
 
         for (PlayerInfo info : connection.getOnlinePlayers()) {
             Component display = info.getTabListDisplayName();
-            String line = TextUtil.clean(display);
-            if (line.isEmpty()) {
+            if (display == null) {
                 continue;
             }
+            String line = TextUtil.clean(display);
 
             Matcher matcher = CLASS_PATTERN.matcher(line);
             if (!matcher.find()) {
@@ -67,12 +70,12 @@ public final class TabListParser {
 
             DungeonClass dungeonClass = DungeonClass.fromText(matcher.group(1));
             int level = parseLevel(matcher.group(2));
+            String name = extractName(line);
+            // Identify ourselves by username in the line — the entry's profile is a Hypixel fake.
+            boolean self = selfName != null && !selfName.isEmpty() && line.contains(selfName);
+            UUID uuid = UUID.nameUUIDFromBytes(name.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
 
-            GameProfile profile = info.getProfile();
-            UUID uuid = profile.id();
-            String name = cleanName(profile.name());
-
-            players.add(new DungeonPlayer(uuid, name, dungeonClass, level, uuid.equals(selfId)));
+            players.add(new DungeonPlayer(uuid, name, dungeonClass, level, self));
         }
         return players;
     }
@@ -87,8 +90,11 @@ public final class TabListParser {
         return DungeonClass.UNKNOWN;
     }
 
-    private static String cleanName(String name) {
-        return name == null ? "" : TextUtil.stripFormatting(name);
+    /** Pulls the username out of a party line, e.g. {@code "[438] Peek82454201 ✭♲ (Tank XXXIV)"} -> {@code "Peek82454201"}. */
+    private static String extractName(String line) {
+        String stripped = LEADING_TAGS.matcher(line).replaceFirst("").trim();
+        int space = stripped.indexOf(' ');
+        return space > 0 ? stripped.substring(0, space) : stripped;
     }
 
     private static int parseLevel(String raw) {
