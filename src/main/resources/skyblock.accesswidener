@@ -3,5 +3,8 @@ accessWidener	v2	named
 # Needed by NVGPIPRenderer to enqueue a NanoVG picture-in-picture element and bind the output FBO.
 accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	guiRenderState	Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
 accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	scissorStack	Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
+# The scissorStack field's type is a package-private inner class; widen it too so NVGPIPRenderer
+# (in our package) can call peek() on it without an IllegalAccessError when the dashboard opens.
+accessible	class	net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
 accessible	class	com/mojang/blaze3d/opengl/GlDevice
 accessible	field	com/mojang/blaze3d/systems/GpuDevice	backend	Lcom/mojang/blaze3d/systems/GpuDeviceBackend;
