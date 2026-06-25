@@ -13,6 +13,7 @@ import org.peekaddons.skyblock.client.dungeon.DungeonManager;
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase;
 import org.peekaddons.skyblock.client.dungeon.DungeonPlayer;
 import org.peekaddons.skyblock.client.dungeon.DungeonState;
+import org.peekaddons.skyblock.client.waypoint.WaypointRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,21 +38,18 @@ public class SkyblockClient implements ClientModInitializer {
 
         DUNGEON.register();
 
-        // Debug listener — proves the state machine works and marks where the F7 waypoint
-        // engine will hook in. Replace these log lines with waypoint set swaps later.
+        // The F7 waypoint engine: reads the live dungeon state and draws in-world boss-room waypoints
+        // (boxes, beams, distance labels) via the vanilla gizmo system each tick.
+        new WaypointRenderer(DUNGEON.state()).register();
+
+        // Debug listener — logs state transitions alongside the waypoint engine for troubleshooting.
         DUNGEON.state().addListener(new DungeonState.Listener() {
             @Override
             public void onPhaseChanged(DungeonPhase previous, DungeonPhase current) {
                 LOGGER.info("[phase] {} -> {}", previous, current);
-                if (current == DungeonPhase.BOSS_ENTERED || current == DungeonPhase.BOSS_MAXOR) {
-                    // TODO: entered F7 boss room — show the waypoint guide for the player's class.
-                    LOGGER.info("[guide] boss room entered as {} — render waypoints here",
-                            DUNGEON.state().localClass());
-                }
-                if (current.isTerminalPhase()) {
-                    // TODO: Goldor terminal phase — show per-class terminal/device/lever waypoints.
-                    LOGGER.info("[guide] terminal phase — render terminal waypoints for {}",
-                            DUNGEON.state().localClass());
+                if (current.isInBoss()) {
+                    LOGGER.info("[guide] boss phase {} as {} — waypoints active",
+                            current, DUNGEON.state().localClass());
                 }
             }
 

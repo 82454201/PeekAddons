@@ -1,0 +1,101 @@
+package org.peekaddons.skyblock.client.waypoint;
+
+import java.util.List;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.TextGizmo;
+import net.minecraft.util.ARGB;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import org.peekaddons.skyblock.client.config.ClassConfig;
+import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.dungeon.DungeonClass;
+import org.peekaddons.skyblock.client.dungeon.DungeonState;
+
+/**
+ * Draws the F7 boss-room waypoints in the world.
+ *
+ * <p>MC 26.x has no Fabric world-render event and renders the world fully retained-mode, so instead of
+ * a {@code LevelRenderer} mixin we use the vanilla <b>gizmo</b> system (the same path debug shapes take):
+ * gizmos emitted into {@link Minecraft#collectPerTickGizmos()} during a client tick are drawn by
+ * {@code LevelRenderer} every frame until the next tick, with no debug flag gating them. So this engine
+ * is just a tick listener — each tick it asks {@link F7Waypoints} for the active set and emits a box, an
+ * optional beam, and a distance-labeled billboard for each, all {@code alwaysOnTop} so they show through
+ * walls. Gizmos are drained per tick, so re-emitting every tick keeps them live without accumulating.
+ */
+public final class WaypointRenderer {
+
+    /** Box outline thickness, in the gizmo system's stroke units. */
+    private static final float STROKE_WIDTH = 2.0f;
+    /** Fill opacity relative to the waypoint's color alpha. */
+    private static final float FILL_ALPHA = 0.20f;
+    /** Beam opacity relative to the waypoint's color alpha. */
+    private static final float BEAM_ALPHA = 0.10f;
+    /** How tall the beacon-style beam rises above the box, in blocks. */
+    private static final double BEAM_HEIGHT = 24.0;
+
+    private final DungeonState dungeon;
+
+    public WaypointRenderer(DungeonState dungeon) {
+        this.dungeon = dungeon;
+    }
+
+    /** Registers the per-tick emission hook. Call once from the client initializer. */
+    public void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
+    }
+
+    private void onTick(Minecraft client) {
+        if (!PeekConfig.get().modEnabled || client.player == null || client.level == null) {
+            return;
+        }
+        // Only the floor this mod targets, and only inside the boss fight.
+        if (!dungeon.inSeventhFloorBoss()) {
+            return;
+        }
+
+        DungeonClass localClass = dungeon.localClass();
+        ClassConfig classConfig = PeekConfig.get().forClass(localClass);
+        if (!classConfig.enabled) {
+            return;
+        }
+
+        List<Waypoint> waypoints = F7Waypoints.forPhase(dungeon.phase(), localClass, classConfig);
+        if (waypoints.isEmpty()) {
+            return;
+        }
+
+        Vec3 eye = client.player.position();
+        // Route our gizmos into the per-tick collector; drained and drawn by LevelRenderer each frame.
+        try (var collecting = client.collectPerTickGizmos()) {
+            for (Waypoint waypoint : waypoints) {
+                emit(waypoint, eye);
+            }
+        }
+    }
+
+    private static void emit(Waypoint waypoint, Vec3 eye) {
+        int color = waypoint.color();
+        int stroke = ARGB.opaque(color);
+        int fill = ARGB.multiplyAlpha(color, FILL_ALPHA);
+        Gizmos.cuboid(waypoint.box(), GizmoStyle.strokeAndFill(stroke, STROKE_WIDTH, fill)).setAlwaysOnTop();
+
+        if (waypoint.beam()) {
+            AABB box = waypoint.box();
+            AABB beam = new AABB(
+                    box.minX + 0.35, box.minY, box.minZ + 0.35,
+                    box.maxX - 0.35, box.minY + BEAM_HEIGHT, box.maxZ - 0.35);
+            Gizmos.cuboid(beam, GizmoStyle.fill(ARGB.multiplyAlpha(color, BEAM_ALPHA))).setAlwaysOnTop();
+        }
+
+        int distance = (int) Math.round(eye.distanceTo(waypoint.center()));
+        String text = waypoint.label() + "  " + distance + "m";
+        Vec3 labelPos = waypoint.center().add(0.0, waypoint.box().getYsize() / 2.0 + 0.6, 0.0);
+        Gizmos.billboardText(text, labelPos, TextGizmo.Style.forColorAndCentered(stroke)).setAlwaysOnTop();
+    }
+}
