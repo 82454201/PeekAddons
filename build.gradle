@@ -29,6 +29,20 @@ base {
 loom {
     accessWidenerPath = file("src/main/resources/skyblock.accesswidener")
 
+    // Pin the dev runtime mapping namespace to `named`. MC 26.x ships de-obfuscated, so without this
+    // Fabric loader's computeRuntimeNamespace() defaults to `official`, while every mod on the dev
+    // classpath (ours AND all of fabric-api) ships its access widener / classTweaker in `named`. The
+    // loader then refuses to read them: "Namespace (named) does not match current runtime namespace
+    // (official)". This property is the documented override (checked first in computeRuntimeNamespace).
+    // Identity mappings make named == official byte-for-byte, so the game still loads either way — this
+    // just makes the loader agree with the namespace the mods are actually distributed in.
+    // Must be a JVM -D arg: it's read via System.getProperty during Knot.init (loadClassTweakers),
+    // before any mod runs, and Loom's DLI launch.cfg can't carry custom properties — so it rides on the
+    // run config's VM args (gradle runClient + the generated IDE run configs), not commonProperties.
+    runs.configureEach {
+        vmArg "-Dfabric.runtimeMappingNamespace=named"
+    }
+
     // Single source set (like Odin). MC 26.x publishes only V1 intermediary, which Loom can only
     // apply to a single merged Minecraft jar — splitEnvironmentSourceSets() would force a split
     // client jar and fail with "V1 mappings only support single jar minecraft providers".
@@ -92,23 +106,6 @@ processResources {
                 "minecraft_version": project.minecraft_version,
                 "loader_version": project.loader_version
     }
-
-    // Access-widener namespace fix for the de-obfuscated 26.x dev runtime.
-    //
-    // Loom *requires* the source access widener to declare the `named` namespace (its build
-    // machinery — validateAccessWidener / remapJar — reads src/main/resources and rejects anything
-    // else). But MC 26.x ships de-obfuscated, so Loom runs the dev game in the `official` namespace
-    // and its launch.cfg sets `fabric.defaultModDistributionNamespace=official`. At launch the Fabric
-    // loader reads the *processed* copy (build/resources/main, which Loom leaves un-remapped) and
-    // crashes if its header isn't `official`: "Namespace (named) does not match current runtime
-    // namespace (official)". Since identity mappings make named == official byte-for-byte, the member
-    // names are valid under either label — so we keep the source as `named` (Loom happy) and rewrite
-    // only the processed header to `official` (loader happy).
-    filesMatching("skyblock.accesswidener") {
-        filter { String line ->
-            line.startsWith("accessWidener") ? line.replaceFirst(/named\s*$/, "official") : line
-        }
-    }
 }
 
 def targetJavaVersion = 25
@@ -137,18 +134,6 @@ java {
 jar {
     from("LICENSE") {
         rename { "${it}_${project.archives_base_name}" }
-    }
-
-    // Counterpart to the access-widener namespace rewrite in processResources. The dev classpath reads
-    // the processed copy (build/resources/main), which we set to `official` so the de-obf 26.x dev
-    // runtime can load it. But Loom's remapJar reads *this* jar's copy and hard-requires the `named`
-    // namespace it remaps from. So put the header back to `named` only in the packaged jar — the two
-    // consumers (dev classpath vs. remap pipeline) thus each get the namespace they expect, while the
-    // member names stay valid under both labels thanks to identity mappings.
-    filesMatching("skyblock.accesswidener") {
-        filter { String line ->
-            line.startsWith("accessWidener") ? line.replaceFirst(/official\s*$/, "named") : line
-        }
     }
 }
 
