@@ -41,6 +41,8 @@ loom {
     // run config's VM args (gradle runClient + the generated IDE run configs), not commonProperties.
     runs.configureEach {
         vmArg "-Dfabric.runtimeMappingNamespace=named"
+        // Enable DevAuth so the dev run authenticates a real account (needed to join Hypixel).
+        vmArg "-Ddevauth.enabled=true"
     }
 
     // Single source set (like Odin). MC 26.x publishes only V1 intermediary, which Loom can only
@@ -69,6 +71,10 @@ repositories {
             includeModule('net.fabricmc', 'intermediary')
         }
     }
+
+    // DevAuth: authenticates a real Microsoft account in the dev runtime so the game can join
+    // online-mode servers like Hypixel (the dev run is otherwise offline-mode and can't connect).
+    maven { url = 'https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1' }
 }
 
 dependencies {
@@ -82,6 +88,9 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Dev-only login helper (not bundled in the production jar) — see the DevAuth maven repo above.
+    modRuntimeOnly "me.djtheredstoner:DevAuth-fabric:${project.devauth_version}"
 
     // NanoVG for the custom dashboard. MC 26.x removed immediate-mode GuiGraphics, so (like Odin)
     // the GUI is drawn with LWJGL NanoVG. The core LWJGL is provided by Minecraft; we add the
