@@ -28,18 +28,37 @@ public final class F7Waypoints {
     private F7Waypoints() {
     }
 
-    /** A named boss-room spot at a fixed block position. */
-    private record Spot(String label, BlockPos pos) {
+    /** Sentinel for {@link Spot#untilSec}: the spot stays visible until the phase ends. */
+    private static final int PHASE_END = Integer.MAX_VALUE;
+
+    /**
+     * A named boss-room spot at a fixed block position, shown only while the seconds elapsed in its
+     * phase are in {@code [fromSec, untilSec)}. Most spots span the whole phase ({@code [0, PHASE_END)});
+     * the Maxor pair uses windows to play as a timed sequence.
+     */
+    private record Spot(String label, BlockPos pos, int fromSec, int untilSec) {
+        /** Shown for the whole phase. */
         static Spot at(String label, int x, int y, int z) {
-            return new Spot(label, new BlockPos(x, y, z));
+            return new Spot(label, new BlockPos(x, y, z), 0, PHASE_END);
+        }
+
+        /** Shown only between {@code fromSec} and {@code untilSec} seconds into the phase. */
+        static Spot window(String label, int x, int y, int z, int fromSec, int untilSec) {
+            return new Spot(label, new BlockPos(x, y, z), fromSec, untilSec);
+        }
+
+        boolean visibleAt(int elapsedSec) {
+            return elapsedSec >= fromSec && elapsedSec < untilSec;
         }
     }
 
     /** Tank's route through the four boss phases. */
     private static final Map<DungeonPhase, List<Spot>> TANK_ROUTE = Map.of(
             DungeonPhase.BOSS_MAXOR, List.of(
-                    Spot.at("Under Maxor", 73, 221, 53),
-                    Spot.at("Laser", 73, 225, 76)),
+                    // Timed sequence: stand under Maxor for the first 10s, then move to the laser spot
+                    // until Maxor dies (the phase ending clears both).
+                    Spot.window("Under Maxor", 73, 221, 53, 0, 10),
+                    Spot.window("Laser", 73, 225, 76, 10, PHASE_END)),
             DungeonPhase.BOSS_STORM, List.of(
                     Spot.at("Purple", 109, 170, 94),
                     Spot.at("Purple Pad Center", 114, 170, 94),
@@ -63,9 +82,11 @@ public final class F7Waypoints {
 
     /**
      * The waypoints to draw for the local class in the given boss phase, colored with the class's
-     * configured color. Empty when this class has no route for this phase yet.
+     * configured color. Spots with a time window are filtered by {@code millisInPhase} so timed
+     * sequences (e.g. Maxor) advance on their own. Empty when this class has no route for this phase yet.
      */
-    public static List<Waypoint> forPhase(DungeonPhase phase, DungeonClass dungeonClass, ClassConfig config) {
+    public static List<Waypoint> forPhase(DungeonPhase phase, DungeonClass dungeonClass, ClassConfig config,
+                                          long millisInPhase) {
         Map<DungeonPhase, List<Spot>> route = ROUTES.get(dungeonClass);
         if (route == null) {
             return List.of();
@@ -75,10 +96,13 @@ public final class F7Waypoints {
             return List.of();
         }
 
+        int elapsedSec = (int) (millisInPhase / 1000L);
         int color = ARGB.opaque(config.color.argb());
         List<Waypoint> waypoints = new ArrayList<>(spots.size());
         for (Spot spot : spots) {
-            waypoints.add(Waypoint.block(spot.label(), spot.pos(), color));
+            if (spot.visibleAt(elapsedSec)) {
+                waypoints.add(Waypoint.block(spot.label(), spot.pos(), color));
+            }
         }
         return waypoints;
     }

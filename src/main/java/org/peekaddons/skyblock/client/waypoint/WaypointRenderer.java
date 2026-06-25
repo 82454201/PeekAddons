@@ -65,7 +65,8 @@ public final class WaypointRenderer {
             return;
         }
 
-        List<Waypoint> waypoints = F7Waypoints.forPhase(dungeon.phase(), localClass, classConfig);
+        List<Waypoint> waypoints =
+                F7Waypoints.forPhase(dungeon.phase(), localClass, classConfig, dungeon.millisInPhase());
         if (waypoints.isEmpty()) {
             return;
         }

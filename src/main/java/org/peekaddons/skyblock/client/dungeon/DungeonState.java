@@ -26,6 +26,7 @@ public final class DungeonState {
 
     private DungeonFloor floor = DungeonFloor.UNKNOWN;
     private DungeonPhase phase = DungeonPhase.NONE;
+    private long phaseStartMillis = System.currentTimeMillis();
     private DungeonClass localClass = DungeonClass.UNKNOWN;
     private List<DungeonPlayer> party = List.of();
 
@@ -41,6 +42,11 @@ public final class DungeonState {
 
     public DungeonPhase phase() {
         return phase;
+    }
+
+    /** Milliseconds elapsed since the current phase began — used for time-sequenced waypoints. */
+    public long millisInPhase() {
+        return System.currentTimeMillis() - phaseStartMillis;
     }
 
     public DungeonClass localClass() {
@@ -76,6 +82,7 @@ public final class DungeonState {
         }
         DungeonPhase previous = this.phase;
         this.phase = newPhase;
+        this.phaseStartMillis = System.currentTimeMillis();
         for (Listener listener : listeners) {
             listener.onPhaseChanged(previous, newPhase);
         }
