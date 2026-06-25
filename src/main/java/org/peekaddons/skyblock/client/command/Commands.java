@@ -18,6 +18,8 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -25,6 +27,9 @@ import net.minecraft.network.chat.Component;
 import org.peekaddons.skyblock.client.SkyblockClient;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.gui.DashboardScreen;
+import org.peekaddons.skyblock.client.parser.ScoreboardParser;
+import org.peekaddons.skyblock.client.parser.TabListParser;
+import org.peekaddons.skyblock.client.util.TextUtil;
 
 /**
  * Client-side chat commands, registered under both {@code /peekaddons} and the short alias {@code /pa}:
@@ -75,7 +80,8 @@ public final class Commands {
                                         .suggests(CLASS_SUGGESTIONS)
                                         .executes(ctx -> savePos(ctx,
                                                 StringArgumentType.getString(ctx, "name"),
-                                                StringArgumentType.getString(ctx, "class"))))));
+                                                StringArgumentType.getString(ctx, "class"))))))
+                .then(ClientCommands.literal("dump").executes(Commands::dump));
     }
 
     private static int openDashboard(CommandContext<FabricClientCommandSource> context) {
@@ -83,6 +89,35 @@ public final class Commands {
         // Defer to the next tick: the command runs while the chat screen is still closing, so setting
         // the screen now would be clobbered. By next tick client.screen is null and ours sticks.
         client.execute(() -> client.setScreen(new DashboardScreen()));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * Logs the raw scoreboard sidebar and tab-list entries to the console, so the live Hypixel formats
+     * can be checked against the parsers ({@code onSkyblock}/floor detection and the class regex).
+     */
+    private static int dump(CommandContext<FabricClientCommandSource> context) {
+        FabricClientCommandSource source = context.getSource();
+
+        SkyblockClient.LOGGER.info("===== /pa dump =====");
+        SkyblockClient.LOGGER.info("[scoreboard] title='{}'  onSkyblock={}  floor={}",
+                ScoreboardParser.title(), ScoreboardParser.onSkyblock(), ScoreboardParser.currentFloor());
+        int i = 0;
+        for (String line : ScoreboardParser.lines()) {
+            SkyblockClient.LOGGER.info("[scoreboard] line[{}]='{}'", i++, line);
+        }
+
+        ClientPacketListener connection = source.getClient().getConnection();
+        if (connection != null) {
+            for (PlayerInfo info : connection.getOnlinePlayers()) {
+                Component display = info.getTabListDisplayName();
+                String shown = display != null ? TextUtil.clean(display) : "(no display name)";
+                SkyblockClient.LOGGER.info("[tab] name='{}' display='{}'", info.getProfile().name(), shown);
+            }
+        }
+        SkyblockClient.LOGGER.info("[parsed] localClass={}", TabListParser.localClass());
+
+        source.sendFeedback(Component.literal("Dumped scoreboard + tab list to the game log/console."));
         return Command.SINGLE_SUCCESS;
     }
 

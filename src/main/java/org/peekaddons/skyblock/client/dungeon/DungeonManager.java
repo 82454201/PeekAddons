@@ -32,8 +32,16 @@ public final class DungeonManager {
     /** How often (in client ticks) to re-read the scoreboard + tab list. 20 ticks ≈ 1 second. */
     private static final int POLL_INTERVAL_TICKS = 20;
 
+    /**
+     * Consecutive polls with no SkyBlock scoreboard before we treat the run as ended. The sidebar
+     * briefly vanishes during boss-instance transitions (and other server hops), so a single missed
+     * read must NOT wipe an in-progress fight — only a sustained absence does.
+     */
+    private static final int OFF_SKYBLOCK_RESET_POLLS = 5;
+
     private final DungeonState state = new DungeonState();
     private int tickCounter = 0;
+    private int offSkyblockPolls = 0;
     private String partySignature = "";
 
     public DungeonState state() {
@@ -62,12 +70,15 @@ public final class DungeonManager {
 
     private void poll() {
         if (!ScoreboardParser.onSkyblock()) {
-            if (state.inDungeon()) {
-                LOGGER.info("Left SkyBlock; resetting dungeon state");
+            // Debounced: tolerate transient sidebar gaps (boss-instance transitions) before resetting.
+            offSkyblockPolls++;
+            if (state.inDungeon() && offSkyblockPolls >= OFF_SKYBLOCK_RESET_POLLS) {
+                LOGGER.info("Left SkyBlock for {} polls; resetting dungeon state", offSkyblockPolls);
                 state.reset();
             }
             return;
         }
+        offSkyblockPolls = 0;
 
         DungeonFloor floor = ScoreboardParser.currentFloor();
         state.setFloor(floor);
