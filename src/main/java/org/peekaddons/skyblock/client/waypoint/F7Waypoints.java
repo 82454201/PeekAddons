@@ -59,12 +59,7 @@ public final class F7Waypoints {
                     // until Maxor dies (the phase ending clears both).
                     Spot.window("Under Maxor", 73, 221, 53, 0, 10),
                     Spot.window("Laser", 73, 225, 76, 10, PHASE_END)),
-            DungeonPhase.BOSS_STORM, List.of(
-                    Spot.at("Purple", 109, 170, 94),
-                    Spot.at("Purple Pad Center", 114, 170, 94),
-                    Spot.at("Purple Pad", 108, 170, 94),
-                    Spot.at("Purple Stairs", 100, 168, 92),
-                    Spot.at("Yellow Pillar", 46, 169, 65)),
+            // Storm is a guided state machine, handled by StormSequence — not a static route here.
             DungeonPhase.BOSS_GOLDOR, List.of(
                     Spot.at("Terminal 1", 110, 113, 73),
                     Spot.at("Terminal 2", 110, 119, 79),

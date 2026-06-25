@@ -57,6 +57,10 @@ public final class WaypointRenderer {
     /** Texts of callouts already shown this phase, so each fires once. */
     private final Set<String> firedCallouts = new HashSet<>();
 
+    /** The Storm-phase state machine (Tank); reset each time we (re)enter the Storm phase. */
+    private final StormSequence storm = new StormSequence();
+    private boolean stormRunning = false;
+
     public WaypointRenderer(DungeonState dungeon) {
         this.dungeon = dungeon;
     }
@@ -74,6 +78,7 @@ public final class WaypointRenderer {
         if (!dungeon.inSeventhFloorBoss()) {
             calloutPhase = null;   // left the fight — re-arm callouts on re-entry
             firedCallouts.clear();
+            stormRunning = false;  // re-arm the Storm sequence on re-entry
             return;
         }
 
@@ -93,7 +98,18 @@ public final class WaypointRenderer {
         long millisInPhase = dungeon.millisInPhase();
         fireCallouts(client, phase, localClass, millisInPhase);
 
-        List<Waypoint> waypoints = F7Waypoints.forPhase(phase, localClass, classConfig, millisInPhase);
+        // Storm (Tank) is a guided state machine, not a static route — delegate to StormSequence.
+        List<Waypoint> waypoints;
+        if (phase == DungeonPhase.BOSS_STORM && localClass == DungeonClass.TANK) {
+            if (!stormRunning) {
+                storm.reset();
+                stormRunning = true;
+            }
+            waypoints = storm.update(client, millisInPhase, ARGB.opaque(classConfig.color.argb()));
+        } else {
+            stormRunning = false;
+            waypoints = F7Waypoints.forPhase(phase, localClass, classConfig, millisInPhase);
+        }
         if (waypoints.isEmpty()) {
             return;
         }
