@@ -10,6 +10,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -22,14 +23,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import org.peekaddons.skyblock.client.SkyblockClient;
+import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.gui.DashboardScreen;
 
 /**
  * Client-side chat commands, registered under both {@code /peekaddons} and the short alias {@code /pa}:
  * <ul>
  *   <li>bare — opens the dashboard (same as the {@code P} keybind);</li>
- *   <li>{@code savepos [name]} — appends the player's current position to {@code coordinates.txt}, in a
- *       form that pastes straight into {@link org.peekaddons.skyblock.client.waypoint.F7Waypoints}. This
+ *   <li>{@code savepos [name] [class]} — appends the player's current position to {@code coordinates.txt},
+ *       in a form that pastes straight into {@link org.peekaddons.skyblock.client.waypoint.F7Waypoints}.
+ *       The optional class tags which dungeon class the spot belongs to (e.g. a per-class terminal). This
  *       is how we collect the real F7 boss-room coordinates in-game to replace the placeholders.</li>
  * </ul>
  */
@@ -38,6 +41,16 @@ public final class Commands {
     /** Where saved coordinates are appended. Lives next to {@code peekaddons.json} in the config dir. */
     private static final Path COORDS_FILE =
             FabricLoader.getInstance().getConfigDir().resolve("coordinates.txt");
+
+    /** Autocompletes the {@code class} argument with the five dungeon class names. */
+    private static final SuggestionProvider<FabricClientCommandSource> CLASS_SUGGESTIONS = (ctx, builder) -> {
+        for (DungeonClass dungeonClass : DungeonClass.values()) {
+            if (dungeonClass.isKnown()) {
+                builder.suggest(dungeonClass.displayName());
+            }
+        }
+        return builder.buildFuture();
+    };
 
     private Commands() {
     }
@@ -55,9 +68,14 @@ public final class Commands {
         return ClientCommands.literal(name)
                 .executes(Commands::openDashboard)
                 .then(ClientCommands.literal("savepos")
-                        .executes(ctx -> savePos(ctx, "waypoint"))
-                        .then(ClientCommands.argument("name", StringArgumentType.greedyString())
-                                .executes(ctx -> savePos(ctx, StringArgumentType.getString(ctx, "name")))));
+                        .executes(ctx -> savePos(ctx, "waypoint", ""))
+                        .then(ClientCommands.argument("name", StringArgumentType.word())
+                                .executes(ctx -> savePos(ctx, StringArgumentType.getString(ctx, "name"), ""))
+                                .then(ClientCommands.argument("class", StringArgumentType.word())
+                                        .suggests(CLASS_SUGGESTIONS)
+                                        .executes(ctx -> savePos(ctx,
+                                                StringArgumentType.getString(ctx, "name"),
+                                                StringArgumentType.getString(ctx, "class"))))));
     }
 
     private static int openDashboard(CommandContext<FabricClientCommandSource> context) {
@@ -68,7 +86,7 @@ public final class Commands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int savePos(CommandContext<FabricClientCommandSource> context, String name) {
+    private static int savePos(CommandContext<FabricClientCommandSource> context, String name, String className) {
         FabricClientCommandSource source = context.getSource();
         LocalPlayer player = source.getPlayer();
         if (player == null) {
@@ -76,13 +94,20 @@ public final class Commands {
             return 0;
         }
 
+        // Normalize the class to its canonical name when it matches one of the five (e.g. "mage" -> "Mage").
+        String classTag = "";
+        if (!className.isBlank()) {
+            DungeonClass resolved = DungeonClass.fromText(className);
+            classTag = "  class=" + (resolved.isKnown() ? resolved.displayName() : className);
+        }
+
         BlockPos block = player.blockPosition();
         var pos = player.position();
-        // Directly pasteable into the F7Waypoints coordinate tables, with the exact pos + facing as a
-        // comment for disambiguation when several blocks are close together.
+        // Directly pasteable into the F7Waypoints coordinate tables, with the class tag plus exact pos +
+        // facing as a comment for disambiguation when several blocks are close together.
         String line = String.format(
-                "new BlockPos(%d, %d, %d),   // %s  exact=(%.2f, %.2f, %.2f)  facing yaw=%.1f pitch=%.1f%n",
-                block.getX(), block.getY(), block.getZ(), name,
+                "new BlockPos(%d, %d, %d),   // %s%s  exact=(%.2f, %.2f, %.2f)  facing yaw=%.1f pitch=%.1f%n",
+                block.getX(), block.getY(), block.getZ(), name, classTag,
                 pos.x, pos.y, pos.z, player.getYRot(), player.getXRot());
 
         try {
@@ -95,8 +120,8 @@ public final class Commands {
         }
 
         source.sendFeedback(Component.literal(String.format(
-                "Saved '%s' at (%d, %d, %d) -> %s",
-                name, block.getX(), block.getY(), block.getZ(), COORDS_FILE)));
+                "Saved '%s'%s at (%d, %d, %d) -> %s",
+                name, classTag, block.getX(), block.getY(), block.getZ(), COORDS_FILE)));
         return Command.SINGLE_SUCCESS;
     }
 }
