@@ -2,91 +2,84 @@ package org.peekaddons.skyblock.client.waypoint;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.ARGB;
-import net.minecraft.world.phys.AABB;
 
 import org.peekaddons.skyblock.client.config.ClassConfig;
-import org.peekaddons.skyblock.client.config.TerminalAssignment;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase;
 
 /**
- * The fixed-coordinate waypoint sets for the F7/M7 Wither King boss, selected per phase + class.
+ * The per-class, per-phase waypoint routes for the F7/M7 Wither King boss.
  *
- * <p>The boss room is a fixed schematic instance, so every Goldor terminal/device/lever sits at the
- * same world coordinates every run — which is exactly why static waypoints work here. The coordinate
- * tables below are the single source of truth.
+ * <p>The boss room is a fixed schematic instance, so every spot sits at the same world coordinates
+ * every run — these are real constants, captured live on Hypixel with {@code /pa savepos}. Each class
+ * gets its own route (who goes where differs by class); {@link #forPhase} returns the local class's
+ * spots for the current phase, which {@link WaypointRenderer} draws.
  *
- * <p><b>COORDINATES NEED IN-GAME VERIFICATION.</b> Like the magic strings in
- * {@link org.peekaddons.skyblock.client.dungeon.DungeonTriggers}, these are seeded with the
- * community-standard F7 positions but have not yet been confirmed against the live game (the dev box
- * can't launch it). Once verified in a real run they become permanent constants — only this file
- * changes, never the renderer.
+ * <p>Only the <b>Tank</b> route is filled in so far (captured 2026-06-25). The other four classes
+ * return nothing until their routes are collected the same way — add a {@code *_ROUTE} map and an entry
+ * in {@link #ROUTES}; no other file changes.
  */
 public final class F7Waypoints {
 
     private F7Waypoints() {
     }
 
-    // --- Goldor (terminal) phase --------------------------------------------
-    // The four puzzle terminals, in the canonical 1-4 order players assign by class. VERIFY.
-    private static final BlockPos[] TERMINALS = {
-            new BlockPos(111, 113, 73),
-            new BlockPos(111, 119, 79),
-            new BlockPos(89, 112, 92),
-            new BlockPos(62, 113, 96),
-    };
-
-    // The "Activate the device" pads — orientation aids, shown dimmed for everyone. VERIFY.
-    private static final BlockPos[] DEVICES = {
-            new BlockPos(66, 120, 70),
-            new BlockPos(45, 112, 62),
-    };
-
-    /** Dim grey used for markers that aren't the local player's assignment. */
-    private static final int DIM = 0xFFAAAAAA;
-
-    /**
-     * The waypoints to draw for the given boss phase. Empty when this phase has no guidance yet
-     * (only the Goldor terminal phase is mapped so far — that's where class assignment matters most).
-     */
-    public static List<Waypoint> forPhase(DungeonPhase phase, DungeonClass dungeonClass, ClassConfig config) {
-        if (phase == DungeonPhase.BOSS_GOLDOR) {
-            return goldorTerminals(config);
+    /** A named boss-room spot at a fixed block position. */
+    private record Spot(String label, BlockPos pos) {
+        static Spot at(String label, int x, int y, int z) {
+            return new Spot(label, new BlockPos(x, y, z));
         }
-        return List.of();
     }
 
-    private static List<Waypoint> goldorTerminals(ClassConfig config) {
-        TerminalAssignment assignment = config.terminal;
-        if (assignment == TerminalAssignment.NONE) {
+    /** Tank's route through the four boss phases. */
+    private static final Map<DungeonPhase, List<Spot>> TANK_ROUTE = Map.of(
+            DungeonPhase.BOSS_MAXOR, List.of(
+                    Spot.at("Under Maxor", 73, 221, 53),
+                    Spot.at("Laser", 73, 225, 76)),
+            DungeonPhase.BOSS_STORM, List.of(
+                    Spot.at("Purple", 109, 170, 94),
+                    Spot.at("Purple Pad Center", 114, 170, 94),
+                    Spot.at("Purple Pad", 108, 170, 94),
+                    Spot.at("Purple Stairs", 100, 168, 92),
+                    Spot.at("Yellow Pillar", 46, 169, 65)),
+            DungeonPhase.BOSS_GOLDOR, List.of(
+                    Spot.at("Terminal 1", 110, 113, 73),
+                    Spot.at("Terminal 2", 110, 119, 79),
+                    Spot.at("Terminal S2", 68, 109, 122),
+                    Spot.at("Terminal S3", -2, 109, 112),
+                    Spot.at("Terminal S4", 41, 109, 31),
+                    Spot.at("Arena", 54, 114, 92)),
+            DungeonPhase.BOSS_NECRON, List.of(
+                    Spot.at("Dropdown", 54, 64, 114),
+                    Spot.at("Middle", 54, 65, 82)));
+
+    /** Per-class boss routes, keyed by class then phase. Absent classes have no waypoints yet. */
+    private static final Map<DungeonClass, Map<DungeonPhase, List<Spot>>> ROUTES = Map.of(
+            DungeonClass.TANK, TANK_ROUTE);
+
+    /**
+     * The waypoints to draw for the local class in the given boss phase, colored with the class's
+     * configured color. Empty when this class has no route for this phase yet.
+     */
+    public static List<Waypoint> forPhase(DungeonPhase phase, DungeonClass dungeonClass, ClassConfig config) {
+        Map<DungeonPhase, List<Spot>> route = ROUTES.get(dungeonClass);
+        if (route == null) {
+            return List.of();
+        }
+        List<Spot> spots = route.getOrDefault(phase, List.of());
+        if (spots.isEmpty()) {
             return List.of();
         }
 
-        int classColor = ARGB.opaque(config.color.argb());
-        List<Waypoint> waypoints = new ArrayList<>();
-
-        for (int i = 0; i < TERMINALS.length; i++) {
-            boolean mine = assignment == TerminalAssignment.AUTO || isAssignedTo(assignment, i);
-            int color = mine ? classColor : DIM;
-            waypoints.add(Waypoint.block("Terminal " + (i + 1), TERMINALS[i], color));
+        int color = ARGB.opaque(config.color.argb());
+        List<Waypoint> waypoints = new ArrayList<>(spots.size());
+        for (Spot spot : spots) {
+            waypoints.add(Waypoint.block(spot.label(), spot.pos(), color));
         }
-
-        for (int i = 0; i < DEVICES.length; i++) {
-            waypoints.add(Waypoint.area("Device " + (i + 1), new AABB(DEVICES[i]), DIM, false));
-        }
-
         return waypoints;
-    }
-
-    /**
-     * Whether the numbered assignment ({@link TerminalAssignment#ONE}..{@link TerminalAssignment#FOUR})
-     * points at terminal index {@code i} (0-based). The enum order is AUTO, ONE..FOUR, NONE, so the
-     * numbered values sit at ordinals 1-4.
-     */
-    private static boolean isAssignedTo(TerminalAssignment assignment, int i) {
-        return assignment.ordinal() - 1 == i;
     }
 }
