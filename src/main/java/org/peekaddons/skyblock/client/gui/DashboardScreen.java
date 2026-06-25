@@ -37,7 +37,7 @@ public final class DashboardScreen extends Screen {
     };
 
     private static final int PANEL_W = 380;
-    private static final int PANEL_H = 232;
+    private static final int PANEL_H = 286;
     private static final int TITLE_H = 20;
     private static final int SIDEBAR_W = 104;
     private static final int TOPBAR_H = 24;
@@ -92,7 +92,8 @@ public final class DashboardScreen extends Screen {
 
     private Rect controlRect(int i) {
         Rect row = rowRect(i);
-        boolean toggleRow = i == 0 || i == 2;
+        // Cycle controls (color, terminal) are at rows 1 and 3; everything else is a toggle.
+        boolean toggleRow = i != 1 && i != 3;
         int w = toggleRow ? 32 : 104;
         int h = toggleRow ? 16 : 18;
         return new Rect(row.right() - w, row.y() + (row.h() - h) / 2, w, h);
@@ -194,6 +195,10 @@ public final class DashboardScreen extends Screen {
         cycleRow(mouseX, mouseY, 1, "Waypoint color", cfg.color.label(), cfg.color.argb());
         toggleRow(mouseX, mouseY, 2, "Show phase timer", cfg.showPhaseTimer);
         cycleRow(mouseX, mouseY, 3, "Terminal assignment", cfg.terminal.label(), 0);
+        toggleRow(mouseX, mouseY, 4, "Maxor", cfg.showMaxor);
+        toggleRow(mouseX, mouseY, 5, "Storm", cfg.showStorm);
+        toggleRow(mouseX, mouseY, 6, "Goldor", cfg.showGoldor);
+        toggleRow(mouseX, mouseY, 7, "Necron", cfg.showNecron);
     }
 
     private void toggleRow(int mouseX, int mouseY, int i, String label, boolean value) {
@@ -261,7 +266,7 @@ public final class DashboardScreen extends Screen {
     }
 
     private boolean handleSettingClick(double mx, double my) {
-        for (int i = 0; i <= 3; i++) {
+        for (int i = 0; i <= 7; i++) {
             if (!rowRect(i).contains(mx, my) && !controlRect(i).contains(mx, my)) {
                 continue;
             }
@@ -271,6 +276,10 @@ public final class DashboardScreen extends Screen {
                 case 1 -> cfg.color = cfg.color.next();
                 case 2 -> cfg.showPhaseTimer = !cfg.showPhaseTimer;
                 case 3 -> cfg.terminal = cfg.terminal.next();
+                case 4 -> cfg.showMaxor = !cfg.showMaxor;
+                case 5 -> cfg.showStorm = !cfg.showStorm;
+                case 6 -> cfg.showGoldor = !cfg.showGoldor;
+                case 7 -> cfg.showNecron = !cfg.showNecron;
                 default -> { return false; }
             }
             PeekConfig.get().save();

@@ -84,6 +84,12 @@ public final class WaypointRenderer {
         }
 
         DungeonPhase phase = dungeon.phase();
+        // Per-boss visibility toggle (dashboard). Off = this boss's waypoints + callouts are hidden,
+        // but the phase machine and timers keep running, so the next boss's guidance still triggers.
+        if (!classConfig.phaseVisible(phase)) {
+            return;
+        }
+
         long millisInPhase = dungeon.millisInPhase();
         fireCallouts(client, phase, localClass, millisInPhase);
 
