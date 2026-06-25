@@ -1,6 +1,8 @@
 package org.peekaddons.skyblock.client.waypoint;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
@@ -8,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.TextGizmo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -15,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import org.peekaddons.skyblock.client.config.ClassConfig;
 import org.peekaddons.skyblock.client.config.PeekConfig;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
+import org.peekaddons.skyblock.client.dungeon.DungeonPhase;
 import org.peekaddons.skyblock.client.dungeon.DungeonState;
 
 /**
@@ -39,7 +43,17 @@ public final class WaypointRenderer {
     /** How tall the beacon-style beam rises above the box, in blocks. */
     private static final double BEAM_HEIGHT = 24.0;
 
+    /** Fade-in / stay / fade-out (in ticks) for callout titles — a brief ~3s pop-up. */
+    private static final int CALLOUT_FADE_IN = 5;
+    private static final int CALLOUT_STAY = 50;
+    private static final int CALLOUT_FADE_OUT = 10;
+
     private final DungeonState dungeon;
+
+    /** The phase a callout was last armed for; a change re-arms (clears {@link #firedCallouts}). */
+    private DungeonPhase calloutPhase = null;
+    /** Texts of callouts already shown this phase, so each fires once. */
+    private final Set<String> firedCallouts = new HashSet<>();
 
     public WaypointRenderer(DungeonState dungeon) {
         this.dungeon = dungeon;
@@ -56,6 +70,8 @@ public final class WaypointRenderer {
         }
         // Only the floor this mod targets, and only inside the boss fight.
         if (!dungeon.inSeventhFloorBoss()) {
+            calloutPhase = null;   // left the fight — re-arm callouts on re-entry
+            firedCallouts.clear();
             return;
         }
 
@@ -65,8 +81,11 @@ public final class WaypointRenderer {
             return;
         }
 
-        List<Waypoint> waypoints =
-                F7Waypoints.forPhase(dungeon.phase(), localClass, classConfig, dungeon.millisInPhase());
+        DungeonPhase phase = dungeon.phase();
+        long millisInPhase = dungeon.millisInPhase();
+        fireCallouts(client, phase, localClass, millisInPhase);
+
+        List<Waypoint> waypoints = F7Waypoints.forPhase(phase, localClass, classConfig, millisInPhase);
         if (waypoints.isEmpty()) {
             return;
         }
@@ -76,6 +95,21 @@ public final class WaypointRenderer {
         try (var collecting = client.collectPerTickGizmos()) {
             for (Waypoint waypoint : waypoints) {
                 emit(waypoint, eye);
+            }
+        }
+    }
+
+    /** Shows each phase callout once, as a title, when its time arrives. */
+    private void fireCallouts(Minecraft client, DungeonPhase phase, DungeonClass localClass, long millisInPhase) {
+        if (phase != calloutPhase) {
+            calloutPhase = phase;
+            firedCallouts.clear();
+        }
+        int elapsedSec = (int) (millisInPhase / 1000L);
+        for (F7Waypoints.Callout callout : F7Waypoints.calloutsFor(phase, localClass)) {
+            if (elapsedSec >= callout.atSec() && firedCallouts.add(callout.text())) {
+                client.gui.setTimes(CALLOUT_FADE_IN, CALLOUT_STAY, CALLOUT_FADE_OUT);
+                client.gui.setTitle(Component.literal(callout.text()));
             }
         }
     }

@@ -80,6 +80,25 @@ public final class F7Waypoints {
     private static final Map<DungeonClass, Map<DungeonPhase, List<Spot>>> ROUTES = Map.of(
             DungeonClass.TANK, TANK_ROUTE);
 
+    /** An on-screen callout shown once, {@code atSec} seconds into its phase. */
+    public record Callout(String text, int atSec) {
+    }
+
+    /** Per-class timed callouts, keyed by class then phase. */
+    private static final Map<DungeonClass, Map<DungeonPhase, List<Callout>>> CALLOUTS = Map.of(
+            DungeonClass.TANK, Map.of(
+                    // Fires when the Maxor sequence advances to the laser spot (see TANK_ROUTE).
+                    DungeonPhase.BOSS_MAXOR, List.of(new Callout("Lead Maxor to the beam", 10))));
+
+    /** The timed callouts for the local class in the given phase (empty if none). */
+    public static List<Callout> calloutsFor(DungeonPhase phase, DungeonClass dungeonClass) {
+        Map<DungeonPhase, List<Callout>> byPhase = CALLOUTS.get(dungeonClass);
+        if (byPhase == null) {
+            return List.of();
+        }
+        return byPhase.getOrDefault(phase, List.of());
+    }
+
     /**
      * The waypoints to draw for the local class in the given boss phase, colored with the class's
      * configured color. Spots with a time window are filtered by {@code millisInPhase} so timed
