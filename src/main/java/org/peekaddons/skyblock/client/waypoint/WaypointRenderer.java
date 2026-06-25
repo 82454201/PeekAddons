@@ -36,6 +36,8 @@ public final class WaypointRenderer {
 
     /** Box outline thickness, in the gizmo system's stroke units. */
     private static final float STROKE_WIDTH = 2.0f;
+    /** Tracer line thickness. */
+    private static final float TRACER_WIDTH = 1.5f;
     /** Fill opacity relative to the waypoint's color alpha. */
     private static final float FILL_ALPHA = 0.20f;
     /** Beam opacity relative to the waypoint's color alpha. */
@@ -90,7 +92,8 @@ public final class WaypointRenderer {
             return;
         }
 
-        Vec3 eye = client.player.position();
+        // Eye position so the tracer appears to start from the crosshair and distances read from the head.
+        Vec3 eye = client.player.getEyePosition();
         // Route our gizmos into the per-tick collector; drained and drawn by LevelRenderer each frame.
         try (var collecting = client.collectPerTickGizmos()) {
             for (Waypoint waypoint : waypoints) {
@@ -118,6 +121,10 @@ public final class WaypointRenderer {
         int color = waypoint.color();
         int stroke = ARGB.opaque(color);
         int fill = ARGB.multiplyAlpha(color, FILL_ALPHA);
+
+        // Tracer: a line from the eye (≈ crosshair) to the waypoint, so it's easy to find off-screen.
+        Gizmos.line(eye, waypoint.center(), stroke, TRACER_WIDTH).setAlwaysOnTop();
+
         Gizmos.cuboid(waypoint.box(), GizmoStyle.strokeAndFill(stroke, STROKE_WIDTH, fill)).setAlwaysOnTop();
 
         if (waypoint.beam()) {
