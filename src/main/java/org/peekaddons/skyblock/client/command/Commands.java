@@ -25,11 +25,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import org.peekaddons.skyblock.client.SkyblockClient;
+import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.data.F7DataLoader;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.gui.DashboardScreen;
+import org.peekaddons.skyblock.client.gui.HudEditorScreen;
+import org.peekaddons.skyblock.client.gui.hud.EarlyEnter2Widget;
+import org.peekaddons.skyblock.client.gui.hud.GuideWidget;
 import org.peekaddons.skyblock.client.parser.ScoreboardParser;
 import org.peekaddons.skyblock.client.parser.TabListParser;
 import org.peekaddons.skyblock.client.util.TextUtil;
+import org.peekaddons.skyblock.client.waypoint.WaypointRenderer;
 
 /**
  * Client-side chat commands, registered under both {@code /peekaddons} and the short alias {@code /pa}:
@@ -39,6 +45,9 @@ import org.peekaddons.skyblock.client.util.TextUtil;
  *       in a form that pastes straight into {@link org.peekaddons.skyblock.client.waypoint.F7Waypoints}.
  *       The optional class tags which dungeon class the spot belongs to (e.g. a per-class terminal). This
  *       is how we collect the real F7 boss-room coordinates in-game to replace the placeholders.</li>
+ *   <li>{@code hud} — opens the HUD editor to drag on-screen widgets (e.g. the Early Enter 2 countdown);</li>
+ *   <li>{@code dump} — logs the raw scoreboard + tab list to the console for parser debugging;</li>
+ *   <li>{@code dev} — testing toggle that draws every waypoint at once, anywhere (singleplayer preview).</li>
  * </ul>
  */
 public final class Commands {
@@ -81,7 +90,69 @@ public final class Commands {
                                         .executes(ctx -> savePos(ctx,
                                                 StringArgumentType.getString(ctx, "name"),
                                                 StringArgumentType.getString(ctx, "class"))))))
-                .then(ClientCommands.literal("dump").executes(Commands::dump));
+                .then(ClientCommands.literal("hud").executes(Commands::openHudEditor))
+                .then(ClientCommands.literal("reload").executes(Commands::reload))
+                .then(ClientCommands.literal("dump").executes(Commands::dump))
+                .then(ClientCommands.literal("dev")
+                        .executes(Commands::toggleDev)
+                        .then(ClientCommands.literal("countdown").executes(Commands::devCountdown))
+                        .then(ClientCommands.literal("guide").executes(Commands::devGuide))
+                        .then(ClientCommands.argument("class", StringArgumentType.word())
+                                .suggests(CLASS_SUGGESTIONS)
+                                .executes(ctx -> toggleDevClass(ctx,
+                                        StringArgumentType.getString(ctx, "class")))));
+    }
+
+    /** {@code /pa reload}: re-reads the settings and the per-class F7 data JSON files from disk. */
+    private static int reload(CommandContext<FabricClientCommandSource> context) {
+        PeekConfig.reload();
+        F7DataLoader.reload();
+        context.getSource().sendFeedback(Component.literal("peekaddons: reloaded settings + F7 data."));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** {@code /pa dev countdown}: fires the "EARLY ENTER 2" Goldor countdown for testing in singleplayer. */
+    private static int devCountdown(CommandContext<FabricClientCommandSource> context) {
+        EarlyEnter2Widget.startTest();
+        context.getSource().sendFeedback(Component.literal("Showing a 10s 'EARLY ENTER 2' test countdown."));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** {@code /pa dev guide}: shows a test message on the Guide widget (cycles samples each run). */
+    private static int devGuide(CommandContext<FabricClientCommandSource> context) {
+        GuideWidget.showTest();
+        context.getSource().sendFeedback(Component.literal("Showing a test Guide message (run again to cycle)."));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * Dev/testing toggle: shows every waypoint (all classes, all phases, time windows ignored) anywhere,
+     * bypassing the dungeon/floor gating, so the routes can be eyeballed in singleplayer. Pass a class
+     * name ({@code /pa dev <class>}) to show just that class's routes, {@code /pa dev countdown} to fire
+     * the Goldor "EARLY ENTER 2" countdown, or {@code /pa dev guide} to flash a sample Guide message.
+     * Not meant for live runs — run it again to turn off.
+     */
+    private static int toggleDev(CommandContext<FabricClientCommandSource> context) {
+        boolean on = WaypointRenderer.toggleDevPreview();
+        context.getSource().sendFeedback(Component.literal(on
+                ? "Dev waypoint preview ON — showing every waypoint (singleplayer testing)."
+                : "Dev waypoint preview OFF."));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** {@code /pa dev <class>}: previews just one class's waypoints (or toggles it off if already shown). */
+    private static int toggleDevClass(CommandContext<FabricClientCommandSource> context, String className) {
+        DungeonClass resolved = DungeonClass.fromText(className);
+        if (!resolved.isKnown()) {
+            context.getSource().sendError(Component.literal(
+                    "Unknown class '" + className + "'. Try: Archer, Berserk, Healer, Mage, Tank."));
+            return 0;
+        }
+        boolean on = WaypointRenderer.toggleDevPreview(resolved);
+        context.getSource().sendFeedback(Component.literal(on
+                ? "Dev waypoint preview ON — showing " + resolved.displayName() + " waypoints only."
+                : "Dev waypoint preview OFF."));
+        return Command.SINGLE_SUCCESS;
     }
 
     private static int openDashboard(CommandContext<FabricClientCommandSource> context) {
@@ -89,6 +160,13 @@ public final class Commands {
         // Defer to the next tick: the command runs while the chat screen is still closing, so setting
         // the screen now would be clobbered. By next tick client.screen is null and ours sticks.
         client.execute(() -> client.setScreen(new DashboardScreen()));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** {@code /pa hud}: opens the HUD editor to drag widgets (e.g. the Early Enter 2 countdown). */
+    private static int openHudEditor(CommandContext<FabricClientCommandSource> context) {
+        Minecraft client = context.getSource().getClient();
+        client.execute(() -> client.setScreen(new HudEditorScreen()));
         return Command.SINGLE_SUCCESS;
     }
 

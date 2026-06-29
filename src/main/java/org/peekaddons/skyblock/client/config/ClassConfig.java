@@ -11,18 +11,15 @@ public final class ClassConfig {
     /** Color used for this class's waypoints. */
     public WaypointColor color = WaypointColor.AQUA;
 
-    /** Show the boss-phase timer overlay while playing this class. */
-    public boolean showPhaseTimer = true;
-
-    /** Goldor terminal this class is guided to. */
-    public TerminalAssignment terminal = TerminalAssignment.AUTO;
-
     // Per-boss waypoint visibility. Toggling one off only hides that boss's waypoints — the phase
     // machine and timers keep running, so the next boss's waypoints still appear on schedule.
     public boolean showMaxor = true;
     public boolean showStorm = true;
     public boolean showGoldor = true;
     public boolean showNecron = true;
+
+    /** Show the "EARLY ENTER 2" Goldor countdown when playing this class (per-class). */
+    public boolean earlyEnter2 = true;
 
     public ClassConfig() {
     }

@@ -36,6 +36,36 @@ public final class PeekConfig {
     /** Master switch for the whole mod. */
     public boolean modEnabled = true;
 
+    /** Tracer (waypoint-to-waypoint chain) line thickness, in gizmo stroke units. Set under "Settings". */
+    public float tracerThickness = 1.5f;
+
+    /** Tracer line opacity, 0..1. Set under "Settings". */
+    public float tracerAlpha = 1.0f;
+
+    /** Path chevron size (half-length in blocks). Set under "Settings". */
+    public float arrowSize = 1.0f;
+
+    /** Path chevron flow speed, in blocks per second. Set under "Settings". */
+    public float arrowSpeed = 2.0f;
+
+    /** Path chevron opacity, 0..1. Set under "Settings" (the "Visibility" slider). */
+    public float arrowAlpha = 1.0f;
+
+    /** Path chevron line thickness. Set under "Settings". */
+    public float arrowThickness = 8.0f;
+
+    /** Path chevron spacing as a multiple of arrow size — larger spreads arrows out so they don't stack. Set under "Settings". */
+    public float arrowSpacing = 1.6f;
+
+    /** Color of the Dungeon Breaker block highlights. Set under "Settings". */
+    public WaypointColor dbBlockColor = WaypointColor.ORANGE;
+
+    /** Party-wide settings (how shared work is divided), shown under the "Party" dashboard category. */
+    public PartyConfig party = new PartyConfig();
+
+    /** Positions of the movable HUD widgets, edited via {@code /pa hud}. */
+    public HudConfig hud = new HudConfig();
+
     /** Per-class settings, keyed by {@link DungeonClass}. */
     public Map<DungeonClass, ClassConfig> classes = new EnumMap<>(DungeonClass.class);
 
@@ -44,6 +74,11 @@ public final class PeekConfig {
             instance = load();
         }
         return instance;
+    }
+
+    /** Reloads settings from disk, replacing the in-memory instance (used by {@code /pa reload}). */
+    public static void reload() {
+        instance = load();
     }
 
     /** Returns the config for a class, creating a sensible default the first time it's accessed. */
@@ -72,6 +107,15 @@ public final class PeekConfig {
                 if (loaded != null) {
                     if (loaded.classes == null) {
                         loaded.classes = new EnumMap<>(DungeonClass.class);
+                    }
+                    if (loaded.party == null) {
+                        loaded.party = new PartyConfig();
+                    }
+                    if (loaded.hud == null) {
+                        loaded.hud = new HudConfig();
+                    }
+                    if (loaded.dbBlockColor == null) {
+                        loaded.dbBlockColor = WaypointColor.ORANGE;
                     }
                     return loaded;
                 }

@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
 
+import org.peekaddons.skyblock.client.gui.hud.GuideWidget;
+
 /**
  * The Storm-phase guided sequence (Tank) — a small state machine the generic phase routing can't
  * express. It mirrors Odin's per-phase timer (Storm-spawn → {@code millisInPhase}) and adds two
@@ -89,7 +91,7 @@ public final class StormSequence {
                 client.gui.setOverlayMessage(Component.literal("Crush Storm in " + left + "s"), false);
                 if (left <= WARN_SEC && left != lastWarnShown) {
                     lastWarnShown = left;
-                    title(client, "start crushing storm in: " + left);
+                    title("start crushing storm in: " + left);
                 }
                 if (phaseSec >= CRUSH_MARK_SEC) {
                     stage = Stage.CRUSH_PAD;
@@ -102,7 +104,7 @@ public final class StormSequence {
                     crushHoldMs += delta;
                     if (crushHoldMs >= CRUSH_HOLD_MS) {
                         stage = Stage.STAIRS;
-                        title(client, "Move to stairs!");
+                        title("Move to stairs!");
                     }
                 }
                 return List.of(Waypoint.area("Crush Storm!", PAD_CENTER_BOX, color, false));
@@ -114,8 +116,15 @@ public final class StormSequence {
         return List.of();
     }
 
-    private static void title(Minecraft client, String text) {
-        client.gui.setTimes(2, 25, 6);
-        client.gui.setTitle(Component.literal(text));
+    /** The Storm sequence's fixed spots, all at once, for the {@code /pa dev} singleplayer preview. */
+    public static List<Waypoint> previewWaypoints(int color) {
+        return List.of(
+                Waypoint.area("Tank Storm: Pad center", PAD_CENTER_BOX, color, false),
+                Waypoint.area("Tank Storm: Purple Pad", PURPLE_PAD, color, true),
+                Waypoint.area("Tank Storm: Purple Stairs", PURPLE_STAIRS, color, true));
+    }
+
+    private static void title(String text) {
+        GuideWidget.show(text);
     }
 }
