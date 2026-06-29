@@ -30,8 +30,8 @@ import org.peekaddons.skyblock.client.data.F7DataLoader;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.gui.DashboardScreen;
 import org.peekaddons.skyblock.client.gui.HudEditorScreen;
-import org.peekaddons.skyblock.client.gui.hud.EarlyEnter2Widget;
 import org.peekaddons.skyblock.client.gui.hud.GuideWidget;
+import org.peekaddons.skyblock.client.gui.hud.TimerWidget;
 import org.peekaddons.skyblock.client.parser.ScoreboardParser;
 import org.peekaddons.skyblock.client.parser.TabListParser;
 import org.peekaddons.skyblock.client.util.TextUtil;
@@ -103,17 +103,20 @@ public final class Commands {
                                         StringArgumentType.getString(ctx, "class")))));
     }
 
-    /** {@code /pa reload}: re-reads the settings and the per-class F7 data JSON files from disk. */
+    /** {@code /pa reload}: re-reads settings + the F7 data JSON files (auto-seeding any missing ones). */
     private static int reload(CommandContext<FabricClientCommandSource> context) {
         PeekConfig.reload();
         F7DataLoader.reload();
-        context.getSource().sendFeedback(Component.literal("peekaddons: reloaded settings + F7 data."));
+        int seeded = F7DataLoader.lastSeededCount();
+        String message = "peekaddons: reloaded settings + F7 data."
+                + (seeded > 0 ? " Auto-seeded " + seeded + " missing file(s)." : "");
+        context.getSource().sendFeedback(Component.literal(message));
         return Command.SINGLE_SUCCESS;
     }
 
     /** {@code /pa dev countdown}: fires the "EARLY ENTER 2" Goldor countdown for testing in singleplayer. */
     private static int devCountdown(CommandContext<FabricClientCommandSource> context) {
-        EarlyEnter2Widget.startTest();
+        TimerWidget.startTest();
         context.getSource().sendFeedback(Component.literal("Showing a 10s 'EARLY ENTER 2' test countdown."));
         return Command.SINGLE_SUCCESS;
     }

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.google.gson.Gson;
 
@@ -54,6 +55,10 @@ public final class F7DataLoader {
             DungeonClass.MAGE, "mage.json",
             DungeonClass.TANK, "tank.json");
 
+    /** The Guide widget's editable text content. */
+    private static final String GUIDE_FILE = "guide.json";
+    private static volatile GuideData guide = new GuideData();
+
     /** Named sprite registry referenced by {@code "icon"} in the JSON (raw texture paths stay here). */
     private static final Map<String, Waypoint.Icon> ICONS = Map.of(
             "JUMP_BOOST", new Waypoint.Icon(Identifier.parse("minecraft:textures/mob_effect/jump_boost.png"), 18),
@@ -65,17 +70,52 @@ public final class F7DataLoader {
         reload();
     }
 
-    /** Re-reads every class file from the config dir (seeding any that are missing). */
+    /**
+     * Re-reads every class file and the guide file from the config dir. Any file that's <b>missing</b> is
+     * first auto-seeded from its bundled default, so newly-added data files appear on the next reload
+     * without a manual copy. (Existing files are left as-is — your edits are never overwritten.)
+     */
     public static void reload() {
+        seededThisReload = 0;
         Map<DungeonClass, F7Data.ClassData> loaded = new EnumMap<>(DungeonClass.class);
         for (Map.Entry<DungeonClass, String> entry : FILES.entrySet()) {
-            loaded.put(entry.getKey(), loadClass(entry.getValue()));
+            loaded.put(entry.getKey(), load(entry.getValue(), F7Data.ClassData.class, F7Data.ClassData::new));
         }
         F7Data.set(loaded);
-        LOGGER.info("Loaded F7 data for {} classes from {}", loaded.size(), DIR);
+        guide = load(GUIDE_FILE, GuideData.class, GuideData::new);
+        LOGGER.info("Loaded F7 data ({} classes) + guide texts from {} ({} file(s) auto-seeded)",
+                loaded.size(), DIR, seededThisReload);
     }
 
-    private static F7Data.ClassData loadClass(String fileName) {
+    /** How many config files were auto-seeded from defaults during the most recent {@link #reload()}. */
+    public static int lastSeededCount() {
+        return seededThisReload;
+    }
+
+    private static int seededThisReload = 0;
+
+    /** The loaded Guide widget text content. */
+    public static GuideData guide() {
+        return guide;
+    }
+
+    /** A trigger message ({@code guide.json} {@code triggerMessages}) as a Component, or {@code fallback}. */
+    public static Component triggerMessage(String key, String fallback) {
+        return lookup(guide.triggerMessages, key, fallback);
+    }
+
+    /** A timed message ({@code guide.json} {@code timedMessages}) as a Component, or {@code fallback}. */
+    public static Component timedMessage(String key, String fallback) {
+        return lookup(guide.timedMessages, key, fallback);
+    }
+
+    private static Component lookup(Map<String, List<F7Data.PartData>> messages, String key, String fallback) {
+        List<F7Data.PartData> parts = messages.get(key);
+        return parts != null ? component(parts) : Component.literal(fallback);
+    }
+
+    /** Loads {@code fileName} (seeding it from the bundled default if missing), or returns {@code fallback}. */
+    private static <T> T load(String fileName, Class<T> type, Supplier<T> fallback) {
         try {
             Files.createDirectories(DIR);
             Path file = DIR.resolve(fileName);
@@ -84,16 +124,16 @@ public final class F7DataLoader {
             }
             if (Files.exists(file)) {
                 try (Reader reader = Files.newBufferedReader(file)) {
-                    F7Data.ClassData data = GSON.fromJson(reader, F7Data.ClassData.class);
+                    T data = GSON.fromJson(reader, type);
                     if (data != null) {
                         return data;
                     }
                 }
             }
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Failed to load F7 data file {}, using empty", fileName, e);
+            LOGGER.warn("Failed to load data file {}, using default", fileName, e);
         }
-        return new F7Data.ClassData();
+        return fallback.get();
     }
 
     /** Copies the bundled default for {@code fileName} to {@code dest} (no-op if the resource is missing). */
@@ -101,6 +141,10 @@ public final class F7DataLoader {
         try (InputStream in = F7DataLoader.class.getResourceAsStream(RESOURCE_BASE + fileName)) {
             if (in != null) {
                 Files.copy(in, dest);
+                seededThisReload++;
+                LOGGER.info("Auto-seeded {} from its bundled default", fileName);
+            } else {
+                LOGGER.warn("No bundled default resource for {}", fileName);
             }
         }
     }
@@ -119,18 +163,27 @@ public final class F7DataLoader {
         return found;
     }
 
-    /** A {@link Waypoint.Trigger} from its POJO, or {@code null}. */
+    /**
+     * A {@link Waypoint.Trigger} from its POJO, or {@code null}. The message comes from the {@code message}
+     * key (a {@code guide.json} trigger message) when set, else from inline {@code parts}.
+     */
     public static Waypoint.Trigger trigger(F7Data.TriggerData data) {
         if (data == null) {
             return null;
         }
-        return new Waypoint.Trigger(message(data), data.global);
+        Component message = data.message != null
+                ? triggerMessage(data.message, data.message)
+                : component(data.parts);
+        return new Waypoint.Trigger(message, data.global);
     }
 
-    /** Builds the styled trigger message from its {@code parts}. */
-    private static Component message(F7Data.TriggerData data) {
+    /** Builds a styled {@link Component} from a list of {@link F7Data.PartData} runs. */
+    public static Component component(List<F7Data.PartData> parts) {
         MutableComponent message = Component.empty();
-        for (F7Data.PartData part : data.parts) {
+        if (parts == null) {
+            return message;
+        }
+        for (F7Data.PartData part : parts) {
             MutableComponent run = Component.literal(part.text == null ? "" : part.text);
             List<ChatFormatting> styles = new ArrayList<>(2);
             if (part.color != null) {
@@ -138,7 +191,7 @@ public final class F7DataLoader {
                 if (color != null) {
                     styles.add(color);
                 } else {
-                    LOGGER.warn("Unknown color '{}' in F7 data trigger", part.color);
+                    LOGGER.warn("Unknown color '{}' in F7 guide data", part.color);
                 }
             }
             if (part.bold) {

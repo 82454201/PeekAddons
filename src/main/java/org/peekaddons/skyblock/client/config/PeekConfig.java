@@ -17,11 +17,7 @@ import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Root configuration, persisted as {@code config/peekaddons.json}. Holds global options plus a
- * per-class {@link ClassConfig}. A single instance is kept in memory ({@link #get()}); call
- * {@link #save()} after any mutation from the dashboard.
- */
+//  Config from the dashboard, and how this handles the config data
 public final class PeekConfig {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("skyblock/config");

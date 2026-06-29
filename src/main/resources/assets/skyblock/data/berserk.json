@@ -4,18 +4,14 @@
       "spots": [
         { "label": "Right lava pool", "pos": [60, 220, 31], "icon": "JUMP_BOOST" },
         { "label": "Right Bonzo jump", "pos": [60, 242, 30], "icon": "BLAZE_ROD",
-          "trigger": { "global": true, "parts": [
-            { "text": "Use " },
-            { "text": "BONZO STAFF", "color": "RED", "bold": true },
-            { "text": " to jump" }
-          ] } },
+          "trigger": { "global": true, "message": "bonzoJump" } },
         { "label": "Right crystal", "pos": [64, 238, 51] },
         { "label": "Right podium", "pos": [52, 224, 41] }
       ],
       "callouts": [
-        { "text": "Get right crystal", "atSec": 0 },
-        { "text": "Place right podium", "atSec": 12 },
-        { "text": "DPS Maxor at beam", "atSec": 20 }
+        { "message": "getRightCrystal", "atSec": 0 },
+        { "message": "placeRightPodium", "atSec": 12 },
+        { "message": "dpsMaxorBeam", "atSec": 20 }
       ]
     }
   }

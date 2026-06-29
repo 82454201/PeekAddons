@@ -31,7 +31,7 @@ public final class Hud implements HudElement {
     private static final Identifier ID = Identifier.parse("skyblock:hud");
 
     /** All editable HUD widgets. Add new widgets here and they appear in {@code /pa hud} automatically. */
-    private static final List<HudWidget> WIDGETS = List.of(new EarlyEnter2Widget(), new GuideWidget());
+    private static final List<HudWidget> WIDGETS = List.of(new TimerWidget(), new GuideWidget());
 
     public static List<HudWidget> widgets() {
         return WIDGETS;

@@ -22,7 +22,7 @@ public final class F7Data {
         public Map<DungeonPhase, PhaseData> phases = new EnumMap<>(DungeonPhase.class);
     }
 
-    /** One phase's data for a class: route spots, callouts, and the db-block / CORE setup. */
+    /** One phase's data for a class: route spots, callouts, the db-block / CORE setup, and section doors. */
     public static final class PhaseData {
         public List<SpotData> spots = List.of();
         public List<CalloutData> callouts = List.of();
@@ -30,6 +30,8 @@ public final class F7Data {
         public List<BoxData> coreRevealBlocks = List.of();
         public List<LabelData> labels = List.of();
         public BoxData coreTrigger = null;
+        /** Section name -> the door block whose opening (turning to air) reveals that section's elements. */
+        public Map<String, int[]> doors = Map.of();
     }
 
     /** A route waypoint. {@code fromSec}/{@code untilSec} are null for "whole phase". */
@@ -43,11 +45,16 @@ public final class F7Data {
         public TriggerData trigger;  // or null
         public boolean coreReveal = false;
         public String partyGate;     // "ssc" | "berserkerI4", or null
+        public String section;       // section name (visible only when that door is open), or null = always
     }
 
-    /** A proximity trigger: formatted message ({@code parts}) shown when the player enters the spot. */
+    /**
+     * A proximity trigger shown when the player enters the spot. The message is either a {@code message}
+     * key into {@code guide.json}'s {@code triggerMessages}, or inline {@code parts} if no key is given.
+     */
     public static final class TriggerData {
         public boolean global = false;
+        public String message;            // key into guide.json triggerMessages, or null
         public List<PartData> parts = List.of();
     }
 
@@ -62,17 +69,19 @@ public final class F7Data {
     public static final class BoxData {
         public int[] from;
         public int[] to;
+        public String section;   // visible only when that door is open, or null = always
     }
 
     /** An in-world text label at a block position. */
     public static final class LabelData {
         public String text;
         public int[] pos;
+        public String section;   // visible only when that door is open, or null = always
     }
 
-    /** A timed callout shown on the Guide HUD {@code atSec} seconds into its phase. */
+    /** A timed callout: shows {@code guide.json}'s {@code timedMessages[message]} {@code atSec} into the phase. */
     public static final class CalloutData {
-        public String text;
+        public String message;   // key into guide.json timedMessages
         public int atSec;
     }
 

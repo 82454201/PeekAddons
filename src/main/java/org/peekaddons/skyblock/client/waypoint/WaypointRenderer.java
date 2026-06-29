@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 import org.peekaddons.skyblock.client.config.ClassConfig;
 import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.data.F7DataLoader;
 import org.peekaddons.skyblock.client.dungeon.DungeonClass;
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase;
 import org.peekaddons.skyblock.client.dungeon.DungeonState;
@@ -105,6 +106,9 @@ public final class WaypointRenderer {
     /** Whether the local class's CORE trigger has fired this run (one-shot; hides the CORE setup after). */
     private boolean coreTriggered = false;
 
+    /** Tracks which Goldor section doors are open, gating sectioned waypoints/labels/db-blocks. */
+    private final GoldorSections goldorSections = new GoldorSections();
+
     /** The Storm-phase state machine (Tank); reset each time we (re)enter the Storm phase. */
     private final StormSequence storm = new StormSequence();
     private boolean stormRunning = false;
@@ -136,6 +140,7 @@ public final class WaypointRenderer {
             firedCallouts.clear();
             insideTriggerLabels.clear();  // re-arm proximity triggers on re-entry
             coreTriggered = false;        // re-arm the CORE trigger on re-entry
+            goldorSections.reset();       // re-arm Goldor section doors on re-entry
             stormRunning = false;  // re-arm the Storm sequence on re-entry
             return;
         }
@@ -156,8 +161,11 @@ public final class WaypointRenderer {
         if (coreTrigger != null && !coreTriggered
                 && coreTrigger.intersects(client.player.getBoundingBox())) {
             coreTriggered = true;
-            GuideWidget.show("Go to the core");
+            GuideWidget.show(F7DataLoader.triggerMessage("goToCore", "Go to the core"));
         }
+
+        // Section doors: latch any open this tick, so sectioned waypoints/labels/db-blocks reveal in step.
+        goldorSections.poll(client.level, phase);
 
         // Guidance (the "Guide" HUD widget) fires from the phase/class/timing regardless of the per-boss
         // visibility toggle — that toggle only hides the in-world waypoints (boxes/beams/chevrons) below.
@@ -175,7 +183,7 @@ public final class WaypointRenderer {
         } else {
             stormRunning = false;
             waypoints = F7Waypoints.forPhase(phase, localClass, classConfig, millisInPhase,
-                    PeekConfig.get().party, coreTriggered);
+                    PeekConfig.get().party, coreTriggered, goldorSections);
         }
 
         // Per-boss visibility toggle (dashboard): hides this boss's in-world waypoints only.
@@ -191,11 +199,11 @@ public final class WaypointRenderer {
         List<DbBlock> dbBlocks;
         List<F7DbBlocks.Label> dbLabels;
         if (coreTrigger != null && coreTriggered) {
-            dbBlocks = F7DbBlocks.coreRevealBlocks(phase, localClass);
+            dbBlocks = F7DbBlocks.coreRevealBlocks(phase, localClass, goldorSections);
             dbLabels = List.of();
         } else {
-            dbBlocks = F7DbBlocks.forPhase(phase, localClass);
-            dbLabels = F7DbBlocks.labelsForPhase(phase, localClass);
+            dbBlocks = F7DbBlocks.forPhase(phase, localClass, goldorSections);
+            dbLabels = F7DbBlocks.labelsForPhase(phase, localClass, goldorSections);
         }
 
         if (!localVisible && dbBlocks.isEmpty() && dbLabels.isEmpty()) {
@@ -322,9 +330,9 @@ public final class WaypointRenderer {
         Vec3 eye = client.player.getEyePosition();
         List<IconMarker> icons = new ArrayList<>();
         List<Waypoint> triggerable = new ArrayList<>();
-        // Show every class's Dungeon Breaker blocks (and labels) in the preview.
-        List<DbBlock> dbBlocks = F7DbBlocks.allForPreview(DungeonPhase.BOSS_GOLDOR);
-        List<F7DbBlocks.Label> dbLabels = F7DbBlocks.allLabelsForPreview(DungeonPhase.BOSS_GOLDOR);
+        // Show every class's Dungeon Breaker blocks (and labels), across all phases, in the preview.
+        List<DbBlock> dbBlocks = F7DbBlocks.allForPreview();
+        List<F7DbBlocks.Label> dbLabels = F7DbBlocks.allLabelsForPreview();
         try (var collecting = client.collectPerTickGizmos()) {
             for (F7Waypoints.PreviewGroup group : F7Waypoints.allForPreview(config, filter)) {
                 emitGroup(group.waypoints(), eye, phaseHasTracerChain(group.phase()));
@@ -341,7 +349,7 @@ public final class WaypointRenderer {
             }
             emitDbBlocks(dbBlocks);
             // CORE trigger boxes are invisible in normal play but shown white here so they can be checked.
-            emitTriggerBoxes(F7DbBlocks.allCoreTriggersForPreview(DungeonPhase.BOSS_GOLDOR));
+            emitTriggerBoxes(F7DbBlocks.allCoreTriggersForPreview());
         }
         collectDbBlockIcons(dbBlocks, icons);
         WaypointIconOverlay.publish(icons, dbLabelMarkers(dbLabels));
@@ -357,8 +365,9 @@ public final class WaypointRenderer {
         }
         int elapsedSec = (int) (millisInPhase / 1000L);
         for (F7Waypoints.Callout callout : F7Waypoints.calloutsFor(phase, localClass)) {
-            if (elapsedSec >= callout.atSec() && firedCallouts.add(callout.text())) {
-                GuideWidget.show(callout.text());
+            if (elapsedSec >= callout.atSec() && firedCallouts.add(callout.message())) {
+                // The callout's message key resolves to its text in guide.json (timedMessages).
+                GuideWidget.show(F7DataLoader.timedMessage(callout.message(), callout.message()));
             }
         }
     }

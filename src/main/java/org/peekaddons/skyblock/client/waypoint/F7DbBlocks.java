@@ -35,44 +35,49 @@ public final class F7DbBlocks {
     public record Label(String text, BlockPos pos) {
     }
 
-    /** The pre-trigger Dungeon Breaker blocks to highlight for the local class in the given phase. */
-    public static List<DbBlock> forPhase(DungeonPhase phase, DungeonClass dungeonClass) {
+    /** The pre-trigger Dungeon Breaker blocks for the local class, filtered by the section gate. */
+    public static List<DbBlock> forPhase(DungeonPhase phase, DungeonClass dungeonClass, GoldorSections sections) {
         F7Data.PhaseData phaseData = F7Data.phase(dungeonClass, phase);
-        return phaseData == null ? List.of() : toBlocks(phaseData.dbBlocks);
+        return phaseData == null ? List.of() : toBlocks(phaseData.dbBlocks, sections);
     }
 
-    /** The Dungeon Breaker blocks revealed for the local class once the CORE trigger has fired. */
-    public static List<DbBlock> coreRevealBlocks(DungeonPhase phase, DungeonClass dungeonClass) {
+    /** The Dungeon Breaker blocks revealed once the CORE trigger has fired, filtered by the section gate. */
+    public static List<DbBlock> coreRevealBlocks(DungeonPhase phase, DungeonClass dungeonClass,
+                                                 GoldorSections sections) {
         F7Data.PhaseData phaseData = F7Data.phase(dungeonClass, phase);
-        return phaseData == null ? List.of() : toBlocks(phaseData.coreRevealBlocks);
+        return phaseData == null ? List.of() : toBlocks(phaseData.coreRevealBlocks, sections);
     }
 
-    /** Every Dungeon Breaker block (all classes, pre-trigger + reveal) for a phase — for {@code /pa dev}. */
-    public static List<DbBlock> allForPreview(DungeonPhase phase) {
+    /** Every Dungeon Breaker block (all classes + phases, pre-trigger + reveal) — for {@code /pa dev}. */
+    public static List<DbBlock> allForPreview() {
         List<DbBlock> blocks = new ArrayList<>();
-        for (DungeonClass dungeonClass : F7Data.all().keySet()) {
-            F7Data.PhaseData phaseData = F7Data.phase(dungeonClass, phase);
-            if (phaseData != null) {
-                blocks.addAll(toBlocks(phaseData.dbBlocks));
-                blocks.addAll(toBlocks(phaseData.coreRevealBlocks));
+        for (F7Data.ClassData classData : F7Data.all().values()) {
+            if (classData.phases == null) {
+                continue;
+            }
+            for (F7Data.PhaseData phaseData : classData.phases.values()) {
+                blocks.addAll(toBlocks(phaseData.dbBlocks, null));
+                blocks.addAll(toBlocks(phaseData.coreRevealBlocks, null));
             }
         }
         return blocks;
     }
 
-    /** The db-block text labels for the local class in the given phase (empty if none). */
-    public static List<Label> labelsForPhase(DungeonPhase phase, DungeonClass dungeonClass) {
+    /** The db-block text labels for the local class in the given phase, filtered by the section gate. */
+    public static List<Label> labelsForPhase(DungeonPhase phase, DungeonClass dungeonClass, GoldorSections sections) {
         F7Data.PhaseData phaseData = F7Data.phase(dungeonClass, phase);
-        return phaseData == null ? List.of() : toLabels(phaseData.labels);
+        return phaseData == null ? List.of() : toLabels(phaseData.labels, sections);
     }
 
-    /** Every db-block text label (all classes) for a phase — for the {@code /pa dev} preview. */
-    public static List<Label> allLabelsForPreview(DungeonPhase phase) {
+    /** Every db-block text label (all classes + phases) — for the {@code /pa dev} preview. */
+    public static List<Label> allLabelsForPreview() {
         List<Label> labels = new ArrayList<>();
-        for (DungeonClass dungeonClass : F7Data.all().keySet()) {
-            F7Data.PhaseData phaseData = F7Data.phase(dungeonClass, phase);
-            if (phaseData != null) {
-                labels.addAll(toLabels(phaseData.labels));
+        for (F7Data.ClassData classData : F7Data.all().values()) {
+            if (classData.phases == null) {
+                continue;
+            }
+            for (F7Data.PhaseData phaseData : classData.phases.values()) {
+                labels.addAll(toLabels(phaseData.labels, null));
             }
         }
         return labels;
@@ -87,26 +92,33 @@ public final class F7DbBlocks {
         return F7DataLoader.aabb(phaseData.coreTrigger);
     }
 
-    /** Every CORE trigger box (all classes) for a phase — for the {@code /pa dev} preview. */
-    public static List<AABB> allCoreTriggersForPreview(DungeonPhase phase) {
+    /** Every CORE trigger box (all classes + phases) — for the {@code /pa dev} preview. */
+    public static List<AABB> allCoreTriggersForPreview() {
         List<AABB> boxes = new ArrayList<>();
-        for (DungeonClass dungeonClass : F7Data.all().keySet()) {
-            AABB box = coreTrigger(phase, dungeonClass);
-            if (box != null) {
-                boxes.add(box);
+        for (F7Data.ClassData classData : F7Data.all().values()) {
+            if (classData.phases == null) {
+                continue;
+            }
+            for (F7Data.PhaseData phaseData : classData.phases.values()) {
+                if (phaseData.coreTrigger != null) {
+                    boxes.add(F7DataLoader.aabb(phaseData.coreTrigger));
+                }
             }
         }
         return boxes;
     }
 
-    /** Builds {@link DbBlock} highlights in the configured color from a list of box definitions. */
-    private static List<DbBlock> toBlocks(List<F7Data.BoxData> boxes) {
+    /** Builds {@link DbBlock} highlights (configured color) from boxes the section gate allows ({@code null} = all). */
+    private static List<DbBlock> toBlocks(List<F7Data.BoxData> boxes, GoldorSections sections) {
         if (boxes == null || boxes.isEmpty()) {
             return List.of();
         }
         int color = PeekConfig.get().dbBlockColor.argb();
         List<DbBlock> blocks = new ArrayList<>();
         for (F7Data.BoxData box : boxes) {
+            if (sections != null && !sections.isVisible(box.section)) {
+                continue;
+            }
             for (BlockPos pos : F7DataLoader.boxBlocks(box)) {
                 blocks.add(DbBlock.at(pos, color));
             }
@@ -114,12 +126,15 @@ public final class F7DbBlocks {
         return blocks;
     }
 
-    private static List<Label> toLabels(List<F7Data.LabelData> labels) {
+    private static List<Label> toLabels(List<F7Data.LabelData> labels, GoldorSections sections) {
         if (labels == null || labels.isEmpty()) {
             return List.of();
         }
         List<Label> out = new ArrayList<>(labels.size());
         for (F7Data.LabelData label : labels) {
+            if (sections != null && !sections.isVisible(label.section)) {
+                continue;
+            }
             out.add(new Label(label.text, F7DataLoader.pos(label.pos)));
         }
         return out;

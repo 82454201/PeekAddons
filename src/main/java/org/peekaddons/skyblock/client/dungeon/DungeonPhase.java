@@ -1,50 +1,47 @@
 package org.peekaddons.skyblock.client.dungeon;
 
-/**
- * Coarse state of the current run, plus the per-boss phases of the F7/M7 Wither King fight.
- *
- * <p>The non-boss values track the overall run; the {@code BOSS_*} values are the five
- * phases of the seventh-floor boss, which is where this mod's waypoint guidance lives.
- */
 public enum DungeonPhase {
-    /** Not in a dungeon at all (lobby, hub, other game). */
-    NONE,
-    /** Inside a dungeon, before the entrance door opens. */
-    READY,
-    /** The door has opened; the party is clearing rooms toward the boss. */
-    CLEARING,
-    /** Loaded into the boss room, fight not yet started. */
-    BOSS_ENTERED,
 
-    /** Phase 1 — Maxor: follow the moving boss / dodge. */
-    BOSS_MAXOR,
-    /** Phase 2 — Storm: clear adds and survive the lightning. */
-    BOSS_STORM,
-    /** Phase 3 — Goldor: the terminals / devices / levers puzzle (class-assigned). */
-    BOSS_GOLDOR,
-    /** Phase 4 — Necron: DPS the boss while dodging pillars/laser. */
-    BOSS_NECRON,
-    /** Phase 5 — Wither dragons / cleanup after Necron dies. */
-    BOSS_DRAGONS,
+    NONE(false, false),
+    READY(false, false),
+    CLEARING(false, false),
+    BOSS_ENTERED(true, false),
+    BOSS_MAXOR(true, false),
+    BOSS_STORM(true, false),
+    BOSS_GOLDOR(true, true),
+    BOSS_NECRON(true, false),
+    BOSS_DRAGONS(true, false),
+    COMPLETE(false, false);
 
-    /** Run finished (boss dead, loot chest available). */
-    COMPLETE;
+    private final boolean inBoss;
+    private final boolean terminalPhase;
 
-    public boolean isInBoss() {
-        return this == BOSS_ENTERED
-                || this == BOSS_MAXOR
-                || this == BOSS_STORM
-                || this == BOSS_GOLDOR
-                || this == BOSS_NECRON
-                || this == BOSS_DRAGONS;
+    DungeonPhase(boolean inBoss, boolean terminalPhase) {
+        this.inBoss = inBoss;
+        this.terminalPhase = terminalPhase;
     }
 
+
+    // Returns whether we are currently in any boss phase (including BOSS_ENTERED).
+    public boolean isInBoss() {
+        return inBoss;
+    }
+
+
+    // Returns whether the player is inside a dungeon run at all.
     public boolean isInDungeon() {
         return this != NONE;
     }
 
-    /** The terminal phase is the one where class assignment and waypoints matter most. */
+
+    // The terminal phase is the one where class assignment and waypoints matter most.
     public boolean isTerminalPhase() {
-        return this == BOSS_GOLDOR;
+        return terminalPhase;
+    }
+
+
+    // Convenience method: are we in the boss fight but not yet in the terminal phase?
+    public boolean isActiveBossFight() {
+        return inBoss && !terminalPhase;
     }
 }

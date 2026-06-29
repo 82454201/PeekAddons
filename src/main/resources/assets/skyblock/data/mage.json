@@ -2,9 +2,9 @@
   "phases": {
     "BOSS_GOLDOR": {
       "spots": [
-        { "label": "Terminal 4", "pos": [90, 122, 101] },
-        { "label": "Terminal 3", "pos": [90, 112, 92] },
-        { "label": "Terminal 2 S2", "pos": [59, 120, 124] },
+        { "label": "Terminal 4", "pos": [90, 122, 101], "section": "s1" },
+        { "label": "Terminal 3", "pos": [90, 112, 92], "section": "s1" },
+        { "label": "Terminal 2 S2", "pos": [59, 120, 124], "section": "s2" },
         { "label": "Core Start", "pos": [54, 114, 114], "coreReveal": true },
         { "label": "Core", "pos": [54, 115, 50], "coreReveal": true,
           "path": [[54, 114, 114], [54, 115, 50]] }
@@ -18,18 +18,14 @@
       "spots": [
         { "label": "Left lava pool", "pos": [86, 220, 31], "icon": "JUMP_BOOST" },
         { "label": "Left Bonzo jump", "pos": [86, 242, 30], "icon": "BLAZE_ROD",
-          "trigger": { "global": true, "parts": [
-            { "text": "Use " },
-            { "text": "BONZO STAFF", "color": "RED", "bold": true },
-            { "text": " to jump" }
-          ] } },
+          "trigger": { "global": true, "message": "bonzoJump" } },
         { "label": "Left crystal", "pos": [82, 238, 51] },
         { "label": "Left podium", "pos": [94, 224, 41] }
       ],
       "callouts": [
-        { "text": "Get left crystal", "atSec": 0 },
-        { "text": "Place left podium", "atSec": 12 },
-        { "text": "DPS Maxor at beam", "atSec": 20 }
+        { "message": "getLeftCrystal", "atSec": 0 },
+        { "message": "placeLeftPodium", "atSec": 12 },
+        { "message": "dpsMaxorBeam", "atSec": 20 }
       ]
     }
   }

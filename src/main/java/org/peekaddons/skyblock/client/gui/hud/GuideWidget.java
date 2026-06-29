@@ -1,9 +1,12 @@
 package org.peekaddons.skyblock.client.gui.hud;
 
+import java.util.List;
+
 import net.minecraft.network.chat.Component;
 
 import org.peekaddons.skyblock.client.SkyblockClient;
 import org.peekaddons.skyblock.client.config.PeekConfig;
+import org.peekaddons.skyblock.client.data.F7DataLoader;
 
 /**
  * The "Guide" widget: the momentary instruction that tells the local class what to do (e.g. the Tank's
@@ -16,15 +19,6 @@ public final class GuideWidget extends HudWidget {
 
     /** How long a guide message stays on screen, roughly matching the old title flash. */
     private static final long SHOW_MS = 3_000L;
-
-    /** Sample messages cycled by {@code /pa dev guide} for testing in singleplayer. */
-    private static final String[] SAMPLES = {
-            "Lead Maxor to the beam",
-            "Get left crystal",
-            "DPS Maxor at beam",
-            "start crushing storm in: 3",
-            "Move to stairs!",
-    };
 
     private static Component text = null;
     private static long expiryMs = 0L;
@@ -45,9 +39,13 @@ public final class GuideWidget extends HudWidget {
         expiryMs = System.currentTimeMillis() + SHOW_MS;
     }
 
-    /** Shows the next sample message; each call cycles to the next one (for {@code /pa dev guide}). */
+    /** Shows the next sample message from {@code guide.json}; each call cycles (for {@code /pa dev guide}). */
     public static void showTest() {
-        show(SAMPLES[testIndex % SAMPLES.length]);
+        List<String> samples = F7DataLoader.guide().samples;
+        if (samples.isEmpty()) {
+            return;
+        }
+        show(samples.get(testIndex % samples.size()));
         testIndex++;
     }
 

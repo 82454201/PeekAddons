@@ -1,3 +1,10 @@
 {
-  "phases": {}
+  "phases": {
+    "BOSS_MAXOR": {
+      "spots": [
+        { "label": "Predevice Enter", "pos": [20, 166, 72] }
+      ],
+      "dbBlocks": [ { "from": [19, 167, 72], "to": [19, 168, 72] } ]
+    }
+  }
 }

@@ -12,7 +12,7 @@ import org.peekaddons.skyblock.client.dungeon.DungeonState;
  * {@code /pa dev countdown} ({@link #startTest()}) fires the same countdown anywhere for testing in
  * singleplayer, ignoring the dungeon state and the toggle.
  */
-public final class EarlyEnter2Widget extends HudWidget {
+public final class TimerWidget extends HudWidget {
 
     private static final long COUNTDOWN_MS = 10_000L;
     private static final String LABEL = "EARLY ENTER 2";
@@ -20,8 +20,8 @@ public final class EarlyEnter2Widget extends HudWidget {
     /** Wall-clock time the dev test countdown ends, or 0 when inactive. */
     private static long testEndMs = 0L;
 
-    public EarlyEnter2Widget() {
-        super("early_enter_2", "Early Enter 2", 0.5f, 0.06f);
+    public TimerWidget() {
+        super("early_enter_2", "Timer", 0.5f, 0.06f);
     }
 
     /** Starts a 10s test countdown that shows anywhere, ignoring dungeon state and the Party toggle. */

@@ -66,9 +66,4 @@ public final class DungeonTriggers {
     };
 
     // --- Terminal-phase completion cues (Goldor) ---------------------------
-
-    /** Hypixel announces each device/terminal/lever as it is completed by a player. */
-    public static final String TERMINAL_ACTIVATED = "activated a terminal!";
-    public static final String DEVICE_ACTIVATED = "activated a device!";
-    public static final String LEVER_ACTIVATED = "completed a lever!";
 }

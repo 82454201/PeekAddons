@@ -5,8 +5,8 @@
         { "label": "SSC", "pos": [109, 120, 93], "partyGate": "ssc" }
       ],
       "callouts": [
-        { "text": "Pre-fire to aggro Maxor", "atSec": 0 },
-        { "text": "Hold safe spot", "atSec": 18 }
+        { "message": "preFireMaxor", "atSec": 0 },
+        { "message": "holdSafeSpot", "atSec": 18 }
       ]
     },
     "BOSS_STORM": {
@@ -17,8 +17,8 @@
     "BOSS_GOLDOR": {
       "spots": [
         { "label": "Early Enter 2", "pos": [95, 121, 121], "untilSec": 10 },
-        { "label": "Terminal 2 S4", "pos": [44, 121, 30] },
-        { "label": "Terminal 4 S2", "pos": [39, 109, 140] },
+        { "label": "Terminal 2 S4", "pos": [44, 121, 30], "section": "s4" },
+        { "label": "Terminal 4 S2", "pos": [39, 109, 140], "section": "s2" },
         { "label": "Right lever", "pos": [94, 123, 113] },
         { "label": "Left lever", "pos": [106, 123, 113] },
         { "label": "Bottom lever", "pos": [27, 123, 127] }

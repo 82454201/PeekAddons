@@ -1,0 +1,29 @@
+{
+  "samples": [
+    "Lead Maxor to the beam",
+    "Get left crystal",
+    "DPS Maxor at beam",
+    "start crushing storm in: 3",
+    "Move to stairs!"
+  ],
+  "triggerMessages": {
+    "bonzoJump": [
+      { "text": "Use " },
+      { "text": "BONZO STAFF", "color": "RED", "bold": true },
+      { "text": " to jump" }
+    ],
+    "goToCore": [
+      { "text": "Go to the core" }
+    ]
+  },
+  "timedMessages": {
+    "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
+    "getLeftCrystal": [ { "text": "Get left crystal" } ],
+    "placeLeftPodium": [ { "text": "Place left podium" } ],
+    "getRightCrystal": [ { "text": "Get right crystal" } ],
+    "placeRightPodium": [ { "text": "Place right podium" } ],
+    "dpsMaxorBeam": [ { "text": "DPS Maxor at beam" } ],
+    "preFireMaxor": [ { "text": "Pre-fire to aggro Maxor" } ],
+    "holdSafeSpot": [ { "text": "Hold safe spot" } ]
+  }
+}

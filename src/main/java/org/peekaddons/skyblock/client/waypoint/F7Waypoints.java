@@ -27,8 +27,8 @@ public final class F7Waypoints {
     private F7Waypoints() {
     }
 
-    /** An on-screen callout shown once, {@code atSec} seconds into its phase. */
-    public record Callout(String text, int atSec) {
+    /** A timed callout: the guide {@code timedMessages} key to show, {@code atSec} seconds into its phase. */
+    public record Callout(String message, int atSec) {
     }
 
     /** One phase's worth of preview waypoints, kept together so a tracer chain links only same-phase spots. */
@@ -43,7 +43,7 @@ public final class F7Waypoints {
         }
         List<Callout> callouts = new ArrayList<>(phaseData.callouts.size());
         for (F7Data.CalloutData callout : phaseData.callouts) {
-            callouts.add(new Callout(callout.text, callout.atSec));
+            callouts.add(new Callout(callout.message, callout.atSec));
         }
         return callouts;
     }
@@ -56,9 +56,12 @@ public final class F7Waypoints {
      * @param party        the party settings: {@code berserkerI4} gates the Mage's Goldor route, and
      *                     {@code ssc} gates spots flagged with that {@code partyGate}.
      * @param coreRevealed whether the CORE trigger has fired; CORE-reveal spots are hidden until it has.
+     * @param sections     the Goldor section gate; a sectioned spot shows only when its section is open
+     *                     (untagged spots always show). Pass {@code null} to ignore sections.
      */
     public static List<Waypoint> forPhase(DungeonPhase phase, DungeonClass dungeonClass, ClassConfig config,
-                                          long millisInPhase, PartyConfig party, boolean coreRevealed) {
+                                          long millisInPhase, PartyConfig party, boolean coreRevealed,
+                                          GoldorSections sections) {
         // The Mage's whole Goldor route is only the Mage's job when the Berserker is covering i4.
         if (dungeonClass == DungeonClass.MAGE && phase == DungeonPhase.BOSS_GOLDOR && !party.berserkerI4) {
             return List.of();
@@ -73,6 +76,9 @@ public final class F7Waypoints {
         for (F7Data.SpotData spot : phaseData.spots) {
             if (spot.coreReveal && !coreRevealed) {
                 continue;   // CORE-reveal spots stay hidden until the trigger fires
+            }
+            if (sections != null && !sections.isVisible(spot.section)) {
+                continue;   // sectioned spot whose door isn't open yet
             }
             if (visibleAt(spot, elapsedSec) && spotEnabled(spot, party)) {
                 waypoints.add(toWaypoint(spot, color));
