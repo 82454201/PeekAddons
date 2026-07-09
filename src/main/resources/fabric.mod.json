@@ -11,10 +11,16 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "org.peekaddons.skyblock.client.SkyblockClient"
+      {
+        "adapter": "kotlin",
+        "value": "org.peekaddons.skyblock.client.SkyblockClient"
+      }
     ],
     "main": [
-      "org.peekaddons.skyblock.Skyblock"
+      {
+        "adapter": "kotlin",
+        "value": "org.peekaddons.skyblock.Skyblock"
+      }
     ]
   },
   "mixins": [
@@ -24,6 +30,7 @@
   "depends": {
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
+    "fabric-language-kotlin": "*",
     "minecraft": "${minecraft_version}"
   }
 }

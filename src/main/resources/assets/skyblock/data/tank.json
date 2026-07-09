@@ -2,31 +2,43 @@
   "phases": {
     "BOSS_MAXOR": {
       "spots": [
-        { "label": "Under Maxor", "pos": [73, 221, 53], "untilSec": 10 },
-        { "label": "Laser", "pos": [73, 225, 76], "fromSec": 10 }
+        { "label": "Under Maxor", "pos": [73, 221, 53], "tracer": true, "untilSec": 10 },
+        { "label": "Laser", "pos": [73, 225, 76], "tracer": true, "fromSec": 10 }
       ],
       "callouts": [
-        { "message": "leadMaxorBeam", "atSec": 10 }
+        { "guide": "leadMaxorBeam", "atSec": 10 }
       ]
     },
     "BOSS_GOLDOR": {
-      "spots": [
-        { "label": "Terminal 1", "pos": [110, 113, 73], "section": "s1",
-          "path": [[110, 119, 79], [110, 113, 73]] },
-        { "label": "Terminal 2", "pos": [110, 119, 79], "section": "s1",
-          "path": [[108, 120, 93], [107, 120, 88], [107, 120, 84], [110, 119, 79]] },
-        { "label": "Terminal 1 S2", "pos": [68, 109, 122], "section": "s2",
-          "path": [[89, 115, 132], [85, 116, 129], [81, 117, 126], [71, 109, 126], [68, 109, 122]] },
-        { "label": "Terminal 1 S3", "pos": [-2, 109, 112], "section": "s3",
-          "path": [[8, 115, 122], [5, 116, 119], [3, 109, 112], [-2, 109, 112]] },
-        { "label": "Terminal 1 S4", "pos": [41, 109, 31], "section": "s4",
-          "path": [[20, 115, 39], [26, 109, 36], [40, 109, 34], [41, 109, 31]] }
-      ]
+      "sections": {
+        "1": {
+          "spots": [
+            { "label": "Terminal 1", "pos": [110, 113, 73], "tracer": true },
+            { "label": "Terminal 2", "pos": [110, 119, 79], "tracer": true }
+          ],
+          "paths": [
+            { "points": [[110, 119, 79], [110, 113, 73]] },
+            { "points": [[108, 120, 93], [107, 120, 88], [107, 120, 84], [110, 119, 79]] }
+          ]
+        },
+        "2": {
+          "spots": [ { "label": "Terminal 1 S2", "pos": [68, 109, 122], "tracer": true } ],
+          "paths": [ { "points": [[89, 115, 132], [85, 116, 129], [81, 117, 126], [71, 109, 126], [68, 109, 122]] } ]
+        },
+        "3": {
+          "spots": [ { "label": "Terminal 1 S3", "pos": [-2, 109, 112], "tracer": true } ],
+          "paths": [ { "points": [[8, 115, 122], [5, 116, 119], [3, 109, 112], [-2, 109, 112]] } ]
+        },
+        "4": {
+          "spots": [ { "label": "Terminal 1 S4", "pos": [41, 109, 31], "tracer": true } ],
+          "paths": [ { "points": [[20, 115, 39], [26, 109, 36], [40, 109, 34], [41, 109, 31]] } ]
+        }
+      }
     },
     "BOSS_NECRON": {
       "spots": [
-        { "label": "Dropdown", "pos": [54, 64, 114] },
-        { "label": "Middle", "pos": [54, 65, 82] }
+        { "label": "Dropdown", "pos": [54, 64, 114], "tracer": true },
+        { "label": "Middle", "pos": [54, 65, 82], "tracer": true }
       ]
     }
   }

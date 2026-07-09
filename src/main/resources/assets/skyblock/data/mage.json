@@ -1,31 +1,51 @@
 {
   "phases": {
     "BOSS_GOLDOR": {
-      "spots": [
-        { "label": "Terminal 4", "pos": [90, 122, 101], "section": "s1" },
-        { "label": "Terminal 3", "pos": [90, 112, 92], "section": "s1" },
-        { "label": "Terminal 2 S2", "pos": [59, 120, 124], "section": "s2" },
-        { "label": "Core Start", "pos": [54, 114, 114], "coreReveal": true },
-        { "label": "Core", "pos": [54, 115, 50], "coreReveal": true,
-          "path": [[54, 114, 114], [54, 115, 50]] }
-      ],
-      "dbBlocks": [ { "from": [58, 120, 122], "to": [58, 121, 117] } ],
-      "coreRevealBlocks": [ { "from": [54, 115, 54], "to": [54, 116, 54] } ],
-      "labels": [ { "text": "CORE", "pos": [58, 122, 122] } ],
-      "coreTrigger": { "from": [61, 114, 118], "to": [47, 130, 118] }
+      "sections": {
+        "0": {
+          "labels": [ { "text": "CORE", "pos": [58, 122, 122] } ]
+        },
+        "1": {
+          "spots": [
+            { "label": "Terminal 4", "pos": [90, 122, 101], "tracer": true },
+            { "label": "Terminal 3", "pos": [90, 112, 92], "tracer": true }
+          ],
+          "mechanics": {
+            "earlyEnter2": {
+              "spots": [
+                { "label": "Early Enter 2", "pos": [95, 121, 121], "untilSec": 10, "tracer": false }
+              ],
+              "dbBlocks": [
+                { "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": true }
+              ]
+            }
+          }
+        },
+        "2": {
+          "spots": [ { "label": "Terminal 2", "pos": [59, 120, 124], "tracer": true } ],
+          "mechanics": {
+            "coring": {
+              "dbBlocks": [ { "from": [58, 120, 122], "to": [58, 121, 117] } ]
+            }
+          }
+        }
+      }
     },
     "BOSS_MAXOR": {
       "spots": [
-        { "label": "Left lava pool", "pos": [86, 220, 31], "icon": "JUMP_BOOST" },
-        { "label": "Left Bonzo jump", "pos": [86, 242, 30], "icon": "BLAZE_ROD",
-          "trigger": { "global": true, "message": "bonzoJump" } },
-        { "label": "Left crystal", "pos": [82, 238, 51] },
-        { "label": "Left podium", "pos": [94, 224, 41] }
+        { "label": "Left lava pool", "pos": [86, 220, 31], "tracer": true, "icon": "JUMP_BOOST" },
+        { "label": "Left Bonzo jump", "pos": [87, 243, 30], "tracer": true, "icon": "BLAZE_ROD",
+          "trigger": { "guide": "bonzoJump" } },
+        { "label": "Left crystal", "pos": [82, 238, 51], "tracer": true },
+        { "label": "Left podium", "pos": [94, 224, 41], "tracer": true }
+      ],
+      "paths": [
+        { "points": [[87, 243, 30], [82, 238, 51]] }
       ],
       "callouts": [
-        { "message": "getLeftCrystal", "atSec": 0 },
-        { "message": "placeLeftPodium", "atSec": 12 },
-        { "message": "dpsMaxorBeam", "atSec": 20 }
+        { "guide":"getLeftCrystal", "atSec": 0 },
+        { "guide":"placeLeftPodium", "atSec": 12 },
+        { "guide":"dpsMaxorBeam", "atSec": 20 }
       ]
     }
   }

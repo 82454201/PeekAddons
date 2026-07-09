@@ -9,6 +9,7 @@ buildscript {
     }
     dependencies {
         classpath "net.fabricmc:fabric-loom:${project.loom_version}"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:${project.kotlin_version}"
     }
     // Always re-check the moving snapshot instead of using a stale cached copy.
     configurations.classpath {
@@ -17,6 +18,7 @@ buildscript {
 }
 
 apply plugin: 'fabric-loom'
+apply plugin: 'org.jetbrains.kotlin.jvm'
 apply plugin: 'maven-publish'
 
 version = project.mod_version
@@ -89,6 +91,9 @@ dependencies {
 
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
+    // Kotlin runtime + Fabric language adapter (proven on 26.x by Odin). Bundles the Kotlin stdlib.
+    modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
     // Dev-only login helper (not bundled in the production jar) — see the DevAuth maven repo above.
     modRuntimeOnly "me.djtheredstoner:DevAuth-fabric:${project.devauth_version}"
 
@@ -118,6 +123,12 @@ processResources {
 }
 
 def targetJavaVersion = 25
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
+    // Compile Kotlin interface default methods as real JVM defaults, so Java classes (e.g. the anonymous
+    // DungeonState.Listener in SkyblockClient) inherit them without implementing every method.
+    compilerOptions.freeCompilerArgs.add("-jvm-default=no-compatibility")
+}
 tasks.withType(JavaCompile).configureEach {
     // ensure that the encoding is set to UTF-8, no matter what the system default is
     // this fixes some edge cases with special characters not displaying correctly

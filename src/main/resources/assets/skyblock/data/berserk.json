@@ -2,16 +2,19 @@
   "phases": {
     "BOSS_MAXOR": {
       "spots": [
-        { "label": "Right lava pool", "pos": [60, 220, 31], "icon": "JUMP_BOOST" },
-        { "label": "Right Bonzo jump", "pos": [60, 242, 30], "icon": "BLAZE_ROD",
-          "trigger": { "global": true, "message": "bonzoJump" } },
-        { "label": "Right crystal", "pos": [64, 238, 51] },
-        { "label": "Right podium", "pos": [52, 224, 41] }
+        { "label": "Right lava pool", "pos": [60, 220, 31], "tracer": true, "icon": "JUMP_BOOST" },
+        { "label": "Right Bonzo jump", "pos": [59, 243, 30], "tracer": true, "icon": "BLAZE_ROD",
+          "trigger": { "guide": "bonzoJump" } },
+        { "label": "Right crystal", "pos": [64, 238, 51], "tracer": true },
+        { "label": "Right podium", "pos": [52, 224, 41], "tracer": true }
+      ],
+      "paths": [
+        { "points": [[59, 243, 30], [64, 238, 51]] }
       ],
       "callouts": [
-        { "message": "getRightCrystal", "atSec": 0 },
-        { "message": "placeRightPodium", "atSec": 12 },
-        { "message": "dpsMaxorBeam", "atSec": 20 }
+        { "guide":"getRightCrystal", "atSec": 0 },
+        { "guide":"placeRightPodium", "atSec": 12 },
+        { "guide":"dpsMaxorBeam", "atSec": 20 }
       ]
     }
   }

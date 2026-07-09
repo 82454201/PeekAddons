@@ -1,0 +1,229 @@
+package org.peekaddons.skyblock.client.gui.render
+
+import net.minecraft.client.Minecraft
+import net.minecraft.resources.Identifier
+import org.lwjgl.nanovg.NVGColor
+import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_LEFT
+import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_TOP
+import org.lwjgl.nanovg.NanoVG.nvgBeginFrame
+import org.lwjgl.nanovg.NanoVG.nvgBeginPath
+import org.lwjgl.nanovg.NanoVG.nvgCircle
+import org.lwjgl.nanovg.NanoVG.nvgCreateFontMem
+import org.lwjgl.nanovg.NanoVG.nvgEndFrame
+import org.lwjgl.nanovg.NanoVG.nvgFill
+import org.lwjgl.nanovg.NanoVG.nvgFillColor
+import org.lwjgl.nanovg.NanoVG.nvgFontFaceId
+import org.lwjgl.nanovg.NanoVG.nvgFontSize
+import org.lwjgl.nanovg.NanoVG.nvgGlobalAlpha
+import org.lwjgl.nanovg.NanoVG.nvgLineTo
+import org.lwjgl.nanovg.NanoVG.nvgMoveTo
+import org.lwjgl.nanovg.NanoVG.nvgRGBA
+import org.lwjgl.nanovg.NanoVG.nvgRect
+import org.lwjgl.nanovg.NanoVG.nvgResetScissor
+import org.lwjgl.nanovg.NanoVG.nvgRestore
+import org.lwjgl.nanovg.NanoVG.nvgRoundedRect
+import org.lwjgl.nanovg.NanoVG.nvgSave
+import org.lwjgl.nanovg.NanoVG.nvgScale
+import org.lwjgl.nanovg.NanoVG.nvgScissor
+import org.lwjgl.nanovg.NanoVG.nvgStroke
+import org.lwjgl.nanovg.NanoVG.nvgStrokeColor
+import org.lwjgl.nanovg.NanoVG.nvgStrokeWidth
+import org.lwjgl.nanovg.NanoVG.nvgText
+import org.lwjgl.nanovg.NanoVG.nvgTextAlign
+import org.lwjgl.nanovg.NanoVG.nvgTextBounds
+import org.lwjgl.nanovg.NanoVG.nvgTranslate
+import org.lwjgl.nanovg.NanoVGGL3.NVG_ANTIALIAS
+import org.lwjgl.nanovg.NanoVGGL3.NVG_STENCIL_STROKES
+import org.lwjgl.nanovg.NanoVGGL3.nvgCreate
+import java.nio.ByteBuffer
+import java.util.ArrayDeque
+
+/**
+ * Thin NanoVG wrapper, ported from Odin's `NVGRenderer`. MC 26.x removed immediate-mode `GuiGraphics`, so the
+ * dashboard draws through a single NanoVG GL3 context instead. The context and default font are created lazily
+ * on the first [beginFrame], which is guaranteed to run on the render thread with a current GL context.
+ */
+object NVGRenderer {
+
+    private var vg = 0L
+    private var initialized = false
+    private var drawing = false
+
+    private lateinit var defaultFontRef: Font
+    private val FONTS = HashMap<Font, FontHandle>()
+    private val BOUNDS = FloatArray(4)
+
+    private val COLOR: NVGColor = NVGColor.malloc()
+    private val SCISSORS = ArrayDeque<FloatArray>()
+
+    private fun ensureInit() {
+        if (initialized) return
+        vg = nvgCreate(NVG_ANTIALIAS or NVG_STENCIL_STROKES)
+        if (vg == 0L) throw IllegalStateException("Failed to initialize NanoVG")
+        try {
+            defaultFontRef = Font(
+                "peek-default",
+                Minecraft.getInstance().resourceManager
+                    .getResource(Identifier.parse("skyblock:font.ttf")).orElseThrow().open(),
+            )
+            getFontId(defaultFontRef)
+        } catch (e: Exception) {
+            throw IllegalStateException("Failed to load dashboard font", e)
+        }
+        initialized = true
+    }
+
+    @JvmStatic
+    fun defaultFont(): Font {
+        ensureInit()
+        return defaultFontRef
+    }
+
+    /** Device pixel ratio (framebuffer px / screen px); 2 on HiDPI, 1 otherwise. */
+    private fun devicePixelRatio(): Float {
+        val window = Minecraft.getInstance().window
+        return if (window.screenWidth == 0) 1f else window.width.toFloat() / window.screenWidth
+    }
+
+    @JvmStatic
+    fun beginFrame(width: Float, height: Float) {
+        ensureInit()
+        if (drawing) throw IllegalStateException("[NVGRenderer] beginFrame called while already drawing")
+        val dpr = devicePixelRatio()
+        nvgBeginFrame(vg, width / dpr, height / dpr, dpr)
+        nvgTextAlign(vg, NVG_ALIGN_LEFT or NVG_ALIGN_TOP)
+        drawing = true
+    }
+
+    @JvmStatic
+    fun endFrame() {
+        if (!drawing) throw IllegalStateException("[NVGRenderer] endFrame called while not drawing")
+        nvgEndFrame(vg)
+        drawing = false
+    }
+
+    // --- transforms -------------------------------------------------------
+
+    @JvmStatic fun push() = nvgSave(vg)
+
+    @JvmStatic fun pop() = nvgRestore(vg)
+
+    @JvmStatic fun scale(x: Float, y: Float) = nvgScale(vg, x, y)
+
+    @JvmStatic fun translate(x: Float, y: Float) = nvgTranslate(vg, x, y)
+
+    @JvmStatic fun globalAlpha(alpha: Float) = nvgGlobalAlpha(vg, alpha.coerceIn(0f, 1f))
+
+    @JvmStatic
+    fun pushScissor(x: Float, y: Float, w: Float, h: Float) {
+        SCISSORS.push(floatArrayOf(x, y, w, h))
+        nvgScissor(vg, x, y, w, h)
+    }
+
+    @JvmStatic
+    fun popScissor() {
+        nvgResetScissor(vg)
+        if (!SCISSORS.isEmpty()) SCISSORS.pop()
+        val prev = SCISSORS.peek()
+        if (prev != null) nvgScissor(vg, prev[0], prev[1], prev[2], prev[3])
+    }
+
+    // --- primitives -------------------------------------------------------
+
+    /** Filled rounded rectangle. */
+    @JvmStatic
+    fun rect(x: Float, y: Float, w: Float, h: Float, argb: Int, radius: Float) {
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, x, y, w, h + 0.5f, radius)
+        color(argb)
+        nvgFillColor(vg, COLOR)
+        nvgFill(vg)
+    }
+
+    /** Filled rectangle. */
+    @JvmStatic
+    fun rect(x: Float, y: Float, w: Float, h: Float, argb: Int) {
+        nvgBeginPath(vg)
+        nvgRect(vg, x, y, w, h + 0.5f)
+        color(argb)
+        nvgFillColor(vg, COLOR)
+        nvgFill(vg)
+    }
+
+    /** Rounded outline. */
+    @JvmStatic
+    fun hollowRect(x: Float, y: Float, w: Float, h: Float, thickness: Float, argb: Int, radius: Float) {
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, x, y, w, h, radius)
+        nvgStrokeWidth(vg, thickness)
+        color(argb)
+        nvgStrokeColor(vg, COLOR)
+        nvgStroke(vg)
+    }
+
+    @JvmStatic
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float, argb: Int) {
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, x1, y1)
+        nvgLineTo(vg, x2, y2)
+        nvgStrokeWidth(vg, thickness)
+        color(argb)
+        nvgStrokeColor(vg, COLOR)
+        nvgStroke(vg)
+    }
+
+    @JvmStatic
+    fun circle(x: Float, y: Float, radius: Float, argb: Int) {
+        nvgBeginPath(vg)
+        nvgCircle(vg, x, y, radius)
+        color(argb)
+        nvgFillColor(vg, COLOR)
+        nvgFill(vg)
+    }
+
+    // --- text -------------------------------------------------------------
+
+    @JvmStatic
+    @JvmOverloads
+    fun text(text: String, x: Float, y: Float, size: Float, argb: Int, font: Font = defaultFont()) {
+        nvgFontSize(vg, size)
+        nvgFontFaceId(vg, getFontId(font))
+        color(argb)
+        nvgFillColor(vg, COLOR)
+        nvgText(vg, x, y + 0.5f, text)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun textWidth(text: String, size: Float, font: Font = defaultFont()): Float {
+        nvgFontSize(vg, size)
+        nvgFontFaceId(vg, getFontId(font))
+        return nvgTextBounds(vg, 0f, 0f, text, BOUNDS)
+    }
+
+    // --- internals --------------------------------------------------------
+
+    private fun color(argb: Int) {
+        nvgRGBA(
+            ((argb shr 16) and 0xFF).toByte(),
+            ((argb shr 8) and 0xFF).toByte(),
+            (argb and 0xFF).toByte(),
+            ((argb ushr 24) and 0xFF).toByte(),
+            COLOR,
+        )
+    }
+
+    private fun getFontId(font: Font): Int {
+        var handle = FONTS[font]
+        if (handle == null) {
+            val buffer = font.buffer()
+            val id = nvgCreateFontMem(vg, font.name, buffer, false)
+            handle = FontHandle(id, buffer)
+            FONTS[font] = handle
+        }
+        return handle.id
+    }
+
+    /** Keeps a strong reference to the buffer NanoVG retains (freeData=false). */
+    private class FontHandle(val id: Int, @Suppress("unused") val buffer: ByteBuffer)
+}

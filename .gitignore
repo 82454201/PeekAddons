@@ -4,8 +4,9 @@
 # Gradle cache folder
 .gradle
 
-# Gradle build folder
-build
+# Gradle build folder (anchored to repo root so it doesn't match the source package
+# .../waypoint/build/, which is real code that must be tracked)
+/build/
 
 # IntelliJ
 out/

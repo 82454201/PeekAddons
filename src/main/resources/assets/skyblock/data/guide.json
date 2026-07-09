@@ -1,19 +1,18 @@
 {
-  "samples": [
-    "Lead Maxor to the beam",
-    "Get left crystal",
-    "DPS Maxor at beam",
-    "start crushing storm in: 3",
-    "Move to stairs!"
-  ],
   "triggerMessages": {
     "bonzoJump": [
       { "text": "Use " },
       { "text": "BONZO STAFF", "color": "RED", "bold": true },
       { "text": " to jump" }
     ],
-    "goToCore": [
-      { "text": "Go to the core" }
+    "leversDevice": [
+      { "text": "Solve then leap to Archer"}
+    ],
+    "arrowDevice": [
+      { "text": "Solve and leave one arrow unsolved"}
+    ],
+    "ssc": [
+      { "text": "Wait for healer to leap to you"}
     ]
   },
   "timedMessages": {

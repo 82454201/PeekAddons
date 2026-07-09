@@ -5,6 +5,10 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
   ],
+  "client": [
+    "ClientPacketListenerMixin",
+    "YggdrasilSessionServiceMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   },
