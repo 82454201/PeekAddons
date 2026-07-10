@@ -59,7 +59,7 @@ object JSONDataLoader {
     @Volatile private var guideData = GuideData()
 
     private const val PARTYCHAT_FILE = "partychat.json"
-    @Volatile private var partyChat = PartyChatData()
+    @Volatile private var partyChat = PartyChatCallouts()
 
     private var seededThisReload = 0
 
@@ -73,7 +73,7 @@ object JSONDataLoader {
         seededThisReload = 0
         // Guide + partychat first: compiling the class routes resolves trigger/callout messages through them.
         guideData = load(GUIDE_FILE, GuideData::class.java) { GuideData() }
-        partyChat = load(PARTYCHAT_FILE, PartyChatData::class.java) { PartyChatData() }
+        partyChat = load(PARTYCHAT_FILE, PartyChatCallouts::class.java) { PartyChatCallouts() }
         val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
         for ((cls, file) in FILES) {
             loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
