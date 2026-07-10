@@ -223,23 +223,23 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     // --- rendering (NanoVG; call between beginFrame/endFrame, GUI-scaled) ---
 
-    fun draw(mouseX: Int, mouseY: Int) {
+    fun draw() {
         nrect(0, 0, width, height, Theme.SCREEN_DIM)
         nrect(left, top, Theme.PANEL_W, Theme.PANEL_H, Theme.WINDOW_BG, 6)
-        drawTitleBar(mouseX, mouseY)
-        drawSidebar(mouseX, mouseY)
+        drawTitleBar()
+        drawSidebar()
 
         val p = panel()
         nrect(p.x, p.y, p.w, p.h, Theme.PANEL_BG, 5)
-        drawTopbar(mouseX, mouseY)
-        drawBody(mouseX, mouseY)
+        drawTopbar()
+        drawBody()
     }
 
     private fun textMid(s: String, x: Number, within: Rect, color: Int) {
         ntext(s, x, within.y + (within.h - Theme.FONT) / 2f, Theme.FONT, color)
     }
 
-    private fun drawTitleBar(mouseX: Int, mouseY: Int) {
+    private fun drawTitleBar() {
         val bar = titleBar()
         nrect(bar.x, bar.y, bar.w, bar.h, Theme.TITLE_BAR_BG, 6)
         ntext("PeekAddons", left + 10, top + 6, Theme.FONT, Theme.TEXT)
@@ -247,11 +247,10 @@ class DashboardView(private val requestClose: () -> Unit) {
         ntext("F7 Dungeon Guide", subX, top + 6, Theme.FONT, Theme.TEXT_MUTED)
 
         val close = closeButton()
-        val hover = close.contains(mouseX, mouseY)
-        ntext("x", close.x + 3, close.y + 2, Theme.FONT + 1, if (hover) Theme.CLOSE_HOVER else Theme.TEXT_MUTED)
+        ntext("x", close.x + 3, close.y + 2, Theme.FONT + 1, Theme.TEXT_MUTED)
     }
 
-    private fun drawSidebar(mouseX: Int, mouseY: Int) {
+    private fun drawSidebar() {
         val s = sidebar()
         nrect(s.x, s.y, s.w, s.h, Theme.SIDEBAR_BG)
         nrect(s.right - 1, s.y, 1, s.h, Theme.DIVIDER)
@@ -263,14 +262,12 @@ class DashboardView(private val requestClose: () -> Unit) {
             if (selected) {
                 nrect(r.x, r.y, r.w, r.h, Theme.ACCENT_DIM, 4)
                 nrect(r.x, r.y + 3, 2, r.h - 6, Theme.ACCENT)
-            } else if (r.contains(mouseX, mouseY)) {
-                nrect(r.x, r.y, r.w, r.h, Theme.ROW_BG_HOVER, 4)
             }
             textMid(categories[i].label, r.x + 10, r, if (selected) Theme.TEXT else Theme.TEXT_MUTED)
         }
     }
 
-    private fun drawTopbar(mouseX: Int, mouseY: Int) {
+    private fun drawTopbar() {
         val t = panelTopbar()
         nrect(t.x, t.y, t.w, t.h, Theme.TOPBAR_BG, 5)
 
@@ -290,7 +287,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         }
     }
 
-    private fun drawBody(mouseX: Int, mouseY: Int) {
+    private fun drawBody() {
         if (category == Category.ABOUT) {
             val msg = category.label + " — coming soon"
             val b = panelBody()
@@ -304,10 +301,10 @@ class DashboardView(private val requestClose: () -> Unit) {
             when (val item = p.item) {
                 is HeaderItem -> drawHeader(p.rect, item.label)
                 is NoteItem -> textMid(item.label, p.rect.x, p.rect, Theme.TEXT_MUTED)
-                is ToggleItem -> drawToggle(mouseX, mouseY, p.rect, item.label, item.get())
-                is CycleItem -> drawCycle(mouseX, mouseY, p.rect, item.label, item.value(), item.swatch())
-                is SliderItem -> drawSlider(mouseX, mouseY, p.rect, item)
-                is CalloutItem -> drawCallout(mouseX, mouseY, p.rect, item.entry)
+                is ToggleItem -> drawToggle(p.rect, item.label, item.get())
+                is CycleItem -> drawCycle(p.rect, item.label, item.value(), item.swatch())
+                is SliderItem -> drawSlider(p.rect, item)
+                is CalloutItem -> drawCallout(p.rect, item.entry)
             }
         }
     }
@@ -349,10 +346,6 @@ class DashboardView(private val requestClose: () -> Unit) {
         ntext(name, b.right - w - 8, b.bottom - size - 6, size, Theme.WATERMARK)
     }
 
-    private fun drawRowHover(mouseX: Int, mouseY: Int, row: Rect) {
-        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
-    }
-
     /** The shared pill-and-knob switch, drawn into `rect`. */
     private fun drawToggleControl(rect: Rect, on: Boolean) {
         nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, rect.h / 2f)
@@ -361,22 +354,19 @@ class DashboardView(private val requestClose: () -> Unit) {
         ncircle(kx + knob / 2f, rect.y + 2 + knob / 2f, knob / 2f, Theme.TOGGLE_KNOB)
     }
 
-    private fun drawToggle(mouseX: Int, mouseY: Int, row: Rect, label: String, value: Boolean) {
-        drawRowHover(mouseX, mouseY, row)
+    private fun drawToggle(row: Rect, label: String, value: Boolean) {
         textMid(label, row.x, row, Theme.TEXT)
         drawToggleControl(toggleControlRect(row), value)
     }
 
     /** Right-aligned toggle aside, an editable "/pc <text>" field in the middle, the spot label on the left. */
-    private fun drawCallout(mouseX: Int, mouseY: Int, row: Rect, entry: Callouts.Entry) {
-        drawRowHover(mouseX, mouseY, row)
+    private fun drawCallout(row: Rect, entry: Callouts.Entry) {
         textMid(entry.label, row.x, row, Theme.TEXT)
 
         // Editable text field: shows the live buffer while focused, else the stored text.
         val field = calloutFieldRect(row)
         val editing = entry.label == editingCallout
-        val hover = field.contains(mouseX, mouseY)
-        nrect(field.x, field.y, field.w, field.h, if (editing || hover) Theme.ROW_BG_HOVER else Theme.ROW_BG, 4)
+        nrect(field.x, field.y, field.w, field.h, if (editing) Theme.ROW_BG_HOVER else Theme.ROW_BG, 4)
         val value = if (editing) editBuffer else (entry.text ?: "")
         textMid("/pc", field.x + 6, field, Theme.TEXT_MUTED)
         val textX = field.x + 6 + NVGRenderer.textWidth("/pc ", Theme.FONT)
@@ -390,13 +380,11 @@ class DashboardView(private val requestClose: () -> Unit) {
         drawToggleControl(toggleControlRect(row), on)
     }
 
-    private fun drawCycle(mouseX: Int, mouseY: Int, row: Rect, label: String, value: String, swatch: Int) {
-        drawRowHover(mouseX, mouseY, row)
+    private fun drawCycle(row: Rect, label: String, value: String, swatch: Int) {
         textMid(label, row.x, row, Theme.TEXT)
 
         val c = cycleControlRect(row)
-        val hover = c.contains(mouseX, mouseY)
-        nrect(c.x, c.y, c.w, c.h, if (hover) Theme.ROW_BG_HOVER else Theme.ROW_BG, 4)
+        nrect(c.x, c.y, c.w, c.h, Theme.ROW_BG, 4)
         var textX = (c.x + 8).toFloat()
         if (swatch != 0) {
             nrect(c.x + 6, c.y + (c.h - 8) / 2f, 8, 8, swatch, 2)
@@ -405,8 +393,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         textMid(value, textX, c, Theme.TEXT)
     }
 
-    private fun drawSlider(mouseX: Int, mouseY: Int, row: Rect, slider: SliderItem) {
-        drawRowHover(mouseX, mouseY, row)
+    private fun drawSlider(row: Rect, slider: SliderItem) {
         textMid(slider.label, row.x, row, Theme.TEXT)
 
         val c = cycleControlRect(row)

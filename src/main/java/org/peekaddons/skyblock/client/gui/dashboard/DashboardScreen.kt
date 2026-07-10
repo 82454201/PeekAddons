@@ -32,7 +32,7 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             val gs = Minecraft.getInstance().window.guiScale.toFloat()
             NVGRenderer.push()
             NVGRenderer.scale(gs, gs)
-            view.draw(mouseX, mouseY)
+            view.draw()
             NVGRenderer.pop()
         }
         super.extractRenderState(context, mouseX, mouseY, deltaTicks)
