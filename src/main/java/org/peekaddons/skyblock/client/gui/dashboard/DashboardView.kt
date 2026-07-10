@@ -298,6 +298,7 @@ class DashboardView(private val requestClose: () -> Unit) {
             ntext(msg, x, b.y + b.h / 2f - 4, Theme.FONT, Theme.TEXT_MUTED)
             return
         }
+        if (category == Category.CLASSES) drawClassWatermark()
         drawTreeGuides() // under the rows, so hover/control fills paint over the line ends
         for (p in placed) {
             when (val item = p.item) {
@@ -337,6 +338,15 @@ class DashboardView(private val requestClose: () -> Unit) {
             }
             i = end
         }
+    }
+
+    /** The current class's name, all caps, as faint background text in the panel body's bottom-right. */
+    private fun drawClassWatermark() {
+        val b = panelBody()
+        val name = classTab.displayName().uppercase(Locale.ROOT)
+        val size = Theme.WATERMARK_SIZE
+        val w = NVGRenderer.textWidth(name, size)
+        ntext(name, b.right - w - 8, b.bottom - size - 6, size, Theme.WATERMARK)
     }
 
     private fun drawRowHover(mouseX: Int, mouseY: Int, row: Rect) {

@@ -16,7 +16,8 @@
     "toggleKnob": "#E6E6EA",
     "divider": "#15151A",
     "closeHover": "#E0556B",
-    "treeLine": "#3A3A44"
+    "treeLine": "#3A3A44",
+    "watermark": "#1AFFFFFF"
   },
   "layout": {
     "panelWidth": 480,
@@ -28,6 +29,7 @@
     "headerHeight": 16,
     "calloutLabelWidth": 110,
     "treeIndent": 14,
-    "fontSize": 9
+    "fontSize": 9,
+    "watermarkSize": 26
   }
 }

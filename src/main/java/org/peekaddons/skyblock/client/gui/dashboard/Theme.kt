@@ -44,6 +44,9 @@ object Theme {
     /** Tree guide lines connecting a parent row to its indented children (Callouts panel). */
     @JvmField var TREE_LINE = 0
 
+    /** The faint background text in a class panel's bottom-right corner (the class name). */
+    @JvmField var WATERMARK = 0
+
     // --- layout metrics (GUI-scaled px) ---------------------------------------
 
     @JvmField var PANEL_W = 0
@@ -65,6 +68,9 @@ object Theme {
     @JvmField var TREE_INDENT = 0
 
     @JvmField var FONT = 0f
+
+    /** Font size of the class-name background text. */
+    @JvmField var WATERMARK_SIZE = 0f
 
     init {
         reset()
@@ -90,6 +96,7 @@ object Theme {
         DIVIDER = 0xFF15151A.toInt()
         CLOSE_HOVER = 0xFFE0556B.toInt()
         TREE_LINE = 0xFF3A3A44.toInt()
+        WATERMARK = 0x1AFFFFFF
 
         PANEL_W = 380
         PANEL_H = 286
@@ -101,6 +108,7 @@ object Theme {
         CALLOUT_LABEL_W = 110
         TREE_INDENT = 14
         FONT = 9f
+        WATERMARK_SIZE = 26f
     }
 
     /** Resets to the defaults, then overrides from `theme.json` values by name. Unknown keys warn. */
@@ -132,6 +140,7 @@ object Theme {
                 "divider" -> DIVIDER = argb
                 "closeHover" -> CLOSE_HOVER = argb
                 "treeLine" -> TREE_LINE = argb
+                "watermark" -> WATERMARK = argb
                 else -> LOGGER.warn("theme.json: unknown color key '{}'", key)
             }
         }
@@ -147,6 +156,7 @@ object Theme {
                 "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
                 "treeIndent" -> TREE_INDENT = value.toInt()
                 "fontSize" -> FONT = value
+                "watermarkSize" -> WATERMARK_SIZE = value
                 else -> LOGGER.warn("theme.json: unknown layout key '{}'", key)
             }
         }
