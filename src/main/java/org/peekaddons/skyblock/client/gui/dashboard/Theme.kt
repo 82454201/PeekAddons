@@ -70,6 +70,10 @@ object Theme {
     /** Corner radius of every panel/control rectangle; 0 = fully sharp edges. */
     @JvmField var CORNER_RADIUS = 0f
 
+    /** Size of the toggle switch control (the knob scales with the height). */
+    @JvmField var TOGGLE_W = 0
+    @JvmField var TOGGLE_H = 0
+
     @JvmField var FONT = 0f
 
     /** Font size of the class-name background text. */
@@ -111,6 +115,8 @@ object Theme {
         CALLOUT_LABEL_W = 110
         TREE_INDENT = 14
         CORNER_RADIUS = 0f
+        TOGGLE_W = 28
+        TOGGLE_H = 14
         FONT = 9f
         WATERMARK_SIZE = 26f
     }
@@ -160,6 +166,8 @@ object Theme {
                 "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
                 "treeIndent" -> TREE_INDENT = value.toInt()
                 "cornerRadius" -> CORNER_RADIUS = value
+                "toggleWidth" -> TOGGLE_W = value.toInt()
+                "toggleHeight" -> TOGGLE_H = value.toInt()
                 "fontSize" -> FONT = value
                 "watermarkSize" -> WATERMARK_SIZE = value
                 else -> LOGGER.warn("theme.json: unknown layout key '{}'", key)

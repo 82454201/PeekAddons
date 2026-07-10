@@ -187,8 +187,8 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     /** Right-aligned rect for a toggle switch within `row`. */
     private fun toggleControlRect(row: Rect): Rect {
-        val w = 32
-        val h = 16
+        val w = Theme.TOGGLE_W
+        val h = Theme.TOGGLE_H
         return Rect(row.right - w, row.y + (row.h - h) / 2, w, h)
     }
 
