@@ -145,7 +145,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         )
     }
 
-    /** Lays out items top-to-bottom — headers compact, controls a row tall. */
+    /** Lays out items top-to-bottom — headers compact, controls a row tall, tree children inset. */
     private fun layout(items: List<Item>): List<Placed> {
         val b = panelBody()
         val x = b.x + 14
@@ -157,12 +157,16 @@ class DashboardView(private val requestClose: () -> Unit) {
                 out.add(Placed(item, Rect(x, y, w, Theme.HEADER_H)))
                 y += Theme.HEADER_H
             } else {
-                out.add(Placed(item, Rect(x, y + 2, w, 20)))
+                val indent = if (isTreeChild(item)) Theme.TREE_INDENT else 0
+                out.add(Placed(item, Rect(x + indent, y + 2, w - indent, 20)))
                 y += Theme.ROW_STEP
             }
         }
         return out
     }
+
+    /** Rows drawn as children of the row above them, inset with a tree guide (the per-spot callouts). */
+    private fun isTreeChild(item: Item): Boolean = item is CalloutItem || item is NoteItem
 
     // --- region helpers (GUI-scaled coords; shared by render + click) ------
 
@@ -294,6 +298,7 @@ class DashboardView(private val requestClose: () -> Unit) {
             ntext(msg, x, b.y + b.h / 2f - 4, Theme.FONT, Theme.TEXT_MUTED)
             return
         }
+        drawTreeGuides() // under the rows, so hover/control fills paint over the line ends
         for (p in placed) {
             when (val item = p.item) {
                 is HeaderItem -> drawHeader(p.rect, item.label)
@@ -303,6 +308,34 @@ class DashboardView(private val requestClose: () -> Unit) {
                 is SliderItem -> drawSlider(mouseX, mouseY, p.rect, item)
                 is CalloutItem -> drawCallout(mouseX, mouseY, p.rect, item.entry)
             }
+        }
+    }
+
+    /**
+     * Draws the parent→children tree guides: for every run of tree-child rows, a vertical trunk drops from
+     * the row above (the parent, e.g. "Enable party callouts") and a short branch reaches each child row,
+     * ending in the gutter the children were inset by.
+     */
+    private fun drawTreeGuides() {
+        var i = 0
+        while (i < placed.size) {
+            if (!isTreeChild(placed[i].item)) {
+                i++
+                continue
+            }
+            var end = i // exclusive end of this run of children
+            while (end < placed.size && isTreeChild(placed[end].item)) end++
+            if (i > 0) {
+                val parent = placed[i - 1].rect
+                val trunkX = parent.x + 4
+                val lastMidY = placed[end - 1].rect.let { it.y + it.h / 2f }
+                nrect(trunkX, parent.bottom + 1, 1, lastMidY - (parent.bottom + 1), Theme.TREE_LINE)
+                for (k in i until end) {
+                    val row = placed[k].rect
+                    nrect(trunkX, row.y + row.h / 2f, row.x - 6 - trunkX, 1, Theme.TREE_LINE)
+                }
+            }
+            i = end
         }
     }
 

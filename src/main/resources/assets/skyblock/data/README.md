@@ -282,10 +282,10 @@ restores it on the next reload. The bundled default lists every supported key wi
 
 Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topbarBg`, `rowBg`,
 `rowBgHover`, `accent`, `accentDim`, `text`, `textMuted`, `toggleOff`, `toggleKnob`, `divider`,
-`closeHover`.
+`closeHover`, `treeLine`.
 
 Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
-`headerHeight`, `calloutLabelWidth`, `fontSize`.
+`headerHeight`, `calloutLabelWidth`, `treeIndent`, `fontSize`.
 
 ```jsonc
 { "colors": { "accent": "#B36AE2" }, "layout": { "panelWidth": 420 } }

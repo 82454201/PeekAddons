@@ -15,10 +15,11 @@
     "toggleOff": "#3A3A44",
     "toggleKnob": "#E6E6EA",
     "divider": "#15151A",
-    "closeHover": "#E0556B"
+    "closeHover": "#E0556B",
+    "treeLine": "#3A3A44"
   },
   "layout": {
-    "panelWidth": 380,
+    "panelWidth": 480,
     "panelHeight": 286,
     "titleHeight": 20,
     "sidebarWidth": 104,
@@ -26,6 +27,7 @@
     "rowStep": 24,
     "headerHeight": 16,
     "calloutLabelWidth": 110,
+    "treeIndent": 14,
     "fontSize": 9
   }
 }

@@ -41,6 +41,9 @@ object Theme {
     @JvmField var DIVIDER = 0
     @JvmField var CLOSE_HOVER = 0
 
+    /** Tree guide lines connecting a parent row to its indented children (Callouts panel). */
+    @JvmField var TREE_LINE = 0
+
     // --- layout metrics (GUI-scaled px) ---------------------------------------
 
     @JvmField var PANEL_W = 0
@@ -57,6 +60,9 @@ object Theme {
 
     /** Width of the label column in a Callouts row, before the editable text field. */
     @JvmField var CALLOUT_LABEL_W = 0
+
+    /** How far tree-child rows are inset from their parent row's left edge. */
+    @JvmField var TREE_INDENT = 0
 
     @JvmField var FONT = 0f
 
@@ -83,6 +89,7 @@ object Theme {
         TOGGLE_KNOB = 0xFFE6E6EA.toInt()
         DIVIDER = 0xFF15151A.toInt()
         CLOSE_HOVER = 0xFFE0556B.toInt()
+        TREE_LINE = 0xFF3A3A44.toInt()
 
         PANEL_W = 380
         PANEL_H = 286
@@ -92,6 +99,7 @@ object Theme {
         ROW_STEP = 24
         HEADER_H = 16
         CALLOUT_LABEL_W = 110
+        TREE_INDENT = 14
         FONT = 9f
     }
 
@@ -123,6 +131,7 @@ object Theme {
                 "toggleKnob" -> TOGGLE_KNOB = argb
                 "divider" -> DIVIDER = argb
                 "closeHover" -> CLOSE_HOVER = argb
+                "treeLine" -> TREE_LINE = argb
                 else -> LOGGER.warn("theme.json: unknown color key '{}'", key)
             }
         }
@@ -136,6 +145,7 @@ object Theme {
                 "rowStep" -> ROW_STEP = value.toInt()
                 "headerHeight" -> HEADER_H = value.toInt()
                 "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
+                "treeIndent" -> TREE_INDENT = value.toInt()
                 "fontSize" -> FONT = value
                 else -> LOGGER.warn("theme.json: unknown layout key '{}'", key)
             }
