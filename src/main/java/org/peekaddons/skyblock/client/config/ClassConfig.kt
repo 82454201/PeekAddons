@@ -2,8 +2,15 @@ package org.peekaddons.skyblock.client.config
 
 import org.peekaddons.skyblock.client.dungeon.DungeonMechanic
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
+import java.util.EnumSet
 
-/** Per-class settings shown in a class panel of the dashboard. Serialized to JSON by Gson. */
+/**
+ * Per-class settings shown in a class panel of the dashboard. Serialized to JSON by Gson.
+ *
+ * The per-boss and per-mechanic toggles are stored as "switched-off" sets rather than one boolean field per
+ * phase/mechanic, so adding a phase or mechanic needs no config change and everything defaults to on (an
+ * empty set). Gson serializes the enums by name.
+ */
 class ClassConfig() {
 
     /** Whether the waypoint guide is active when playing this class. */
@@ -12,58 +19,32 @@ class ClassConfig() {
     /** Color used for this class's waypoints. */
     @JvmField var color: WaypointColor = WaypointColor.AQUA
 
-    // Per-boss waypoint visibility. Toggling one off only hides that boss's waypoints.
-    @JvmField var showMaxor = true
-    @JvmField var showStorm = true
-    @JvmField var showGoldor = true
-    @JvmField var showNecron = true
+    /** Boss phases whose in-world waypoints this class has hidden (dashboard per-boss toggles). */
+    @JvmField var hiddenPhases: MutableSet<DungeonPhase> = EnumSet.noneOf(DungeonPhase::class.java)
 
-    // Per-class boss-room mechanics (see DungeonMechanic); a mechanic-nested element shows only when the class
-    // running it has the mechanic enabled here.
-    /** Run "Early Enter 2" — also shows the "EARLY ENTER 2" Goldor countdown when playing this class. */
-    @JvmField var earlyEnter2 = true
-
-    /** Run "Early Enter 3". */
-    @JvmField var earlyEnter3 = true
-
-    /** Run the coring mechanism. */
-    @JvmField var coring = true
+    /**
+     * Mechanics this class is set NOT to run (see [DungeonMechanic]); a mechanic-nested element shows only
+     * when the class running it has the mechanic enabled here.
+     */
+    @JvmField var disabledMechanics: MutableSet<DungeonMechanic> = EnumSet.noneOf(DungeonMechanic::class.java)
 
     constructor(color: WaypointColor) : this() {
         this.color = color
     }
 
     /** Whether this class's waypoints for the given boss phase should be drawn. */
-    fun phaseVisible(phase: DungeonPhase): Boolean = when (phase) {
-        DungeonPhase.BOSS_MAXOR -> showMaxor
-        DungeonPhase.BOSS_STORM -> showStorm
-        DungeonPhase.BOSS_GOLDOR -> showGoldor
-        DungeonPhase.BOSS_NECRON -> showNecron
-        else -> true
+    fun phaseVisible(phase: DungeonPhase): Boolean = phase !in hiddenPhases
+
+    /** Sets whether this class's waypoints for the given boss phase are drawn (the dashboard toggle). */
+    fun setPhaseVisible(phase: DungeonPhase, visible: Boolean) {
+        if (visible) hiddenPhases.remove(phase) else hiddenPhases.add(phase)
     }
 
     /** Whether this class is set to run the given mechanic (so its tagged spots/blocks/labels show). */
-    fun mechanicEnabled(mechanic: DungeonMechanic): Boolean = when (mechanic) {
-        DungeonMechanic.EARLY_ENTER_2 -> earlyEnter2
-        DungeonMechanic.EARLY_ENTER_3 -> earlyEnter3
-        DungeonMechanic.CORING -> coring
-    }
+    fun mechanicEnabled(mechanic: DungeonMechanic): Boolean = mechanic !in disabledMechanics
 
     /** Sets whether this class runs the given mechanic (the dashboard route toggle). */
     fun setMechanicEnabled(mechanic: DungeonMechanic, enabled: Boolean) {
-        when (mechanic) {
-            DungeonMechanic.EARLY_ENTER_2 -> earlyEnter2 = enabled
-            DungeonMechanic.EARLY_ENTER_3 -> earlyEnter3 = enabled
-            DungeonMechanic.CORING -> coring = enabled
-        }
-    }
-
-    /**
-     * Whether an element tagged with the given JSON mechanic key shows for this class. Untagged elements
-     * (`null`) and unknown keys aren't gated, so they always show.
-     */
-    fun allowsMechanic(jsonKey: String?): Boolean {
-        val mechanic = DungeonMechanic.fromKey(jsonKey)
-        return mechanic == null || mechanicEnabled(mechanic)
+        if (enabled) disabledMechanics.remove(mechanic) else disabledMechanics.add(mechanic)
     }
 }

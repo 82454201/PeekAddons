@@ -50,9 +50,17 @@ class PeekConfig {
     /** Per-class settings, keyed by [DungeonClass]. */
     @JvmField var classes: MutableMap<DungeonClass, ClassConfig> = EnumMap(DungeonClass::class.java)
 
+    /**
+     * Shared fallback returned for [DungeonClass.UNKNOWN] (class not resolved yet), so querying it never
+     * seeds a bogus persisted entry. Transient: Gson skips it.
+     */
+    @Transient
+    private val unknownClass = ClassConfig(WaypointColor.WHITE)
+
     /** Returns the config for a class, creating a sensible default the first time it's accessed. */
     fun forClass(dungeonClass: DungeonClass): ClassConfig =
-        classes.getOrPut(dungeonClass) { ClassConfig(defaultColor(dungeonClass)) }
+        if (dungeonClass == DungeonClass.UNKNOWN) unknownClass
+        else classes.getOrPut(dungeonClass) { ClassConfig(defaultColor(dungeonClass)) }
 
     fun save() {
         try {
@@ -93,7 +101,11 @@ class PeekConfig {
                 try {
                     Files.newBufferedReader(PATH).use { reader ->
                         val loaded = GSON.fromJson(reader, PeekConfig::class.java)
-                        if (loaded != null) return loaded
+                        if (loaded != null) {
+                            // Drop the UNKNOWN entry older builds persisted (forClass used to seed it).
+                            loaded.classes.remove(DungeonClass.UNKNOWN)
+                            return loaded
+                        }
                     }
                 } catch (e: Exception) {
                     LOGGER.warn("Failed to read {}, using defaults", PATH, e)

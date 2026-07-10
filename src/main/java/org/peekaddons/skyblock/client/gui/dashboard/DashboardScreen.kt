@@ -9,22 +9,23 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import org.peekaddons.skyblock.client.callout.Callouts
-import org.peekaddons.skyblock.client.config.ClassConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
-import org.peekaddons.skyblock.client.data.JSONData
+import org.peekaddons.skyblock.client.data.RouteData
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
-import org.peekaddons.skyblock.client.dungeon.DungeonMechanic
+import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.render.NVGPIPRenderer
 import org.peekaddons.skyblock.client.gui.render.NVGRenderer
-import java.util.EnumSet
 import java.util.Locale
 
 /**
  * The peekaddons dashboard, drawn with NanoVG (MC 26.x removed immediate-mode GuiGraphics). Two-level
  * navigation: the left sidebar selects a [Category]; the center panel's own topbar selects a sub-category.
- * For [Category.CLASSES] the sub-categories are the five classes, and the body renders that class's settings.
  * All layout/hit-testing is in GUI-scaled coordinates; the NanoVG canvas is scaled by the GUI scale so those
  * coordinates map 1:1 to what's drawn (and to the mouse position).
+ *
+ * Every category's body goes through the same pipeline: build a list of [Item]s, lay them out into [Placed]
+ * rows ([rebuild] — cached until navigation or an edit changes them, not rebuilt per frame), then draw AND
+ * hit-test against that one model, so rendering and clicking can never disagree on geometry.
  */
 class DashboardScreen : Screen(Component.literal("peekaddons")) {
 
@@ -32,25 +33,28 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         CLASSES("Classes"), CALLOUTS("Callouts"), SETTINGS("Settings"), ABOUT("About")
     }
 
-    // --- class-panel item model -------------------------------------------
+    // --- item model (shared by draw + click across all categories) ---------
 
     private sealed interface Item
     private class HeaderItem(val label: String) : Item
+    private class NoteItem(val label: String) : Item
     private class ToggleItem(val label: String, val get: () -> Boolean, val action: () -> Unit) : Item
     private class CycleItem(val label: String, val value: () -> String, val swatch: () -> Int, val action: () -> Unit) : Item
-    private class Placed(val item: Item, val rect: Rect)
-
-    /** One draggable Settings slider, bound to a config float via [getter]/[setter]. */
-    private class SettingSlider(
+    private class SliderItem(
         val label: String, val min: Float, val max: Float,
-        val getter: () -> Float, val setter: (Float) -> Unit, val fmt: (Float) -> String,
-    )
+        val get: () -> Float, val set: (Float) -> Unit, val fmt: (Float) -> String,
+    ) : Item
+    private class CalloutItem(val entry: Callouts.Entry) : Item
+    private class Placed(val item: Item, val rect: Rect)
 
     private var category = Category.CLASSES
     private var classTab = DungeonClass.ARCHER
 
-    /** Index of the Settings slider currently being dragged, or -1. */
-    private var draggingSlider = -1
+    /** The current panel's laid-out rows. Rebuilt on navigation and after edits, not per frame. */
+    private var placed: List<Placed> = emptyList()
+
+    /** The slider row currently being dragged, or `null`. */
+    private var draggingSlider: Placed? = null
 
     /** Spot label of the callout whose text field is being edited, or `null`; [editBuffer] holds the live text. */
     private var editingCallout: String? = null
@@ -62,9 +66,102 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
     override fun init() {
         left = (width - PANEL_W) / 2
         top = (height - PANEL_H) / 2
+        rebuild()
     }
 
     override fun isPauseScreen(): Boolean = false
+
+    // --- item model construction --------------------------------------------
+
+    /** Recomputes the current category's items + layout (called on navigation and after edits). */
+    private fun rebuild() {
+        val items = when (category) {
+            Category.CLASSES -> classItems()
+            Category.CALLOUTS -> calloutItems()
+            Category.SETTINGS -> settingsItems()
+            Category.ABOUT -> emptyList()
+        }
+        placed = layout(items)
+    }
+
+    /** The class panel's rows for the current class, grouped into sections. */
+    private fun classItems(): List<Item> {
+        val cfg = PeekConfig.get().forClass(classTab)
+        val items = ArrayList<Item>()
+        items.add(ToggleItem("Enable text guide", { cfg.enabled }, { cfg.enabled = !cfg.enabled }))
+        items.add(HeaderItem("Show waypoints"))
+        for ((phase, label) in BOSS_TOGGLES) {
+            items.add(ToggleItem(label,
+                { cfg.phaseVisible(phase) },
+                { cfg.setPhaseVisible(phase, !cfg.phaseVisible(phase)) }))
+        }
+        items.add(CycleItem("Waypoint color", { cfg.color.label() }, { cfg.color.argb() }, { cfg.color = cfg.color.next() }))
+
+        // Per-class boss-room mechanics: each class gets a switch for every mechanic its own JSON uses
+        // (any element nested under a "mechanics" group), in enum order for a stable list.
+        val mechanics = RouteData.mechanics(classTab)
+        if (mechanics.isNotEmpty()) {
+            items.add(HeaderItem("Assignment"))
+            for (mechanic in mechanics) {
+                items.add(ToggleItem(mechanic.displayName(),
+                    { cfg.mechanicEnabled(mechanic) },
+                    { cfg.setMechanicEnabled(mechanic, !cfg.mechanicEnabled(mechanic)) }))
+            }
+        }
+        return items
+    }
+
+    private fun calloutItems(): List<Item> {
+        val cc = PeekConfig.get().callouts
+        val items = ArrayList<Item>()
+        items.add(ToggleItem("Enable party callouts", { cc.enabled }, { cc.enabled = !cc.enabled }))
+        val entries = Callouts.entries()
+        if (entries.isEmpty()) {
+            items.add(NoteItem("No callouts configured (add \"callout\" to a spot's trigger)"))
+        } else {
+            for (entry in entries) items.add(CalloutItem(entry))
+        }
+        return items
+    }
+
+    /** The Settings rows: the path-arrow sliders plus the db-block color cycle. */
+    private fun settingsItems(): List<Item> {
+        val c = PeekConfig.get()
+        return listOf(
+            SliderItem("Arrow speed", 0f, 6.0f, { c.arrowSpeed }, { v -> c.arrowSpeed = v },
+                { v -> String.format(Locale.ROOT, "%.1f/s", v) }),
+            SliderItem("Arrow size", 0.25f, 1.5f, { c.arrowSize }, { v -> c.arrowSize = v },
+                { v -> String.format(Locale.ROOT, "%.2f", v) }),
+            SliderItem("Visibility", 0f, 1.0f, { c.arrowAlpha }, { v -> c.arrowAlpha = v },
+                { v -> "${Math.round(v * 100)}%" }),
+            SliderItem("Thickness", 1.0f, 20.0f, { c.arrowThickness }, { v -> c.arrowThickness = v },
+                { v -> String.format(Locale.ROOT, "%.1f", v) }),
+            SliderItem("Arrow spacing", 1.0f, 8.0f, { c.arrowSpacing }, { v -> c.arrowSpacing = v },
+                { v -> String.format(Locale.ROOT, "%.1f", v) }),
+            // The Dungeon Breaker block highlight color, cycled like the per-class waypoint color.
+            CycleItem("DB block color", { c.dbBlockColor.label() }, { c.dbBlockColor.argb() },
+                { c.dbBlockColor = c.dbBlockColor.next() }),
+        )
+    }
+
+    /** Lays out items top-to-bottom — headers compact, controls a row tall. */
+    private fun layout(items: List<Item>): List<Placed> {
+        val b = panelBody()
+        val x = b.x + 14
+        val w = b.w - 28
+        var y = b.y + 10
+        val out = ArrayList<Placed>(items.size)
+        for (item in items) {
+            if (item is HeaderItem) {
+                out.add(Placed(item, Rect(x, y, w, HEADER_H)))
+                y += HEADER_H
+            } else {
+                out.add(Placed(item, Rect(x, y + 2, w, 20)))
+                y += ROW_STEP
+            }
+        }
+        return out
+    }
 
     // --- region helpers (GUI-scaled coords; shared by render + click) ------
 
@@ -83,8 +180,6 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         return Rect(t.x + i * tabW, t.y, tabW, t.h)
     }
 
-    private fun rowRect(i: Int): Rect { val b = panelBody(); return Rect(b.x + 14, b.y + 14 + i * ROW_H, b.w - 28, 20) }
-
     /** Right-aligned rect for a toggle switch within `row`. */
     private fun toggleControlRect(row: Rect): Rect {
         val w = 32
@@ -99,7 +194,13 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         return Rect(row.right - w, row.y + (row.h - h) / 2, w, h)
     }
 
-    private fun cycleControlRect(i: Int): Rect = cycleControlRect(rowRect(i))
+    /** The editable text-field rect within a callout `row`: between the label column and the toggle. */
+    private fun calloutFieldRect(row: Rect): Rect {
+        val toggle = toggleControlRect(row)
+        val x = row.x + CALLOUT_LABEL_W
+        val w = maxOf(24, toggle.x - 10 - x)
+        return Rect(x, row.y, w, row.h)
+    }
 
     // --- NanoVG call wrappers (absorb Int→Float; Kotlin has no implicit widening) ---
 
@@ -196,102 +297,46 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
     }
 
     private fun drawBody(mouseX: Int, mouseY: Int) {
-        if (category == Category.CALLOUTS) {
-            val cc = PeekConfig.get().callouts
-            toggleRow(mouseX, mouseY, 0, "Enable party callouts", cc.enabled)
-            val entries = Callouts.entries()
-            if (entries.isEmpty()) {
-                textMid("No callouts configured (add \"callout\" to a spot's trigger)",
-                    rowRect(1).x, rowRect(1), Theme.TEXT_MUTED)
-                return
-            }
-            for (i in entries.indices) {
-                calloutRow(mouseX, mouseY, i + 1, entries[i], !cc.disabled.contains(entries[i].label))
-            }
-            return
-        }
-        if (category == Category.SETTINGS) {
-            val sliders = settingsSliders()
-            for (i in sliders.indices) sliderRow(mouseX, mouseY, i, sliders[i])
-            // The Dungeon Breaker block highlight color, cycled like the per-class waypoint color.
-            val db = PeekConfig.get().dbBlockColor
-            drawCycle(mouseX, mouseY, rowRect(sliders.size), "DB block color", db.label(), db.argb())
-            return
-        }
-        if (category != Category.CLASSES) {
+        if (category == Category.ABOUT) {
             val msg = category.label + " — coming soon"
             val b = panelBody()
             val x = b.x + (b.w - NVGRenderer.textWidth(msg, FONT)) / 2f
             ntext(msg, x, b.y + b.h / 2f - 4, FONT, Theme.TEXT_MUTED)
             return
         }
-        for (p in layoutClass()) {
+        for (p in placed) {
             when (val item = p.item) {
                 is HeaderItem -> drawHeader(p.rect, item.label)
+                is NoteItem -> textMid(item.label, p.rect.x, p.rect, Theme.TEXT_MUTED)
                 is ToggleItem -> drawToggle(mouseX, mouseY, p.rect, item.label, item.get())
                 is CycleItem -> drawCycle(mouseX, mouseY, p.rect, item.label, item.value(), item.swatch())
+                is SliderItem -> drawSlider(mouseX, mouseY, p.rect, item)
+                is CalloutItem -> drawCallout(mouseX, mouseY, p.rect, item.entry)
             }
         }
     }
 
-    /** The class panel's rows for the current class, grouped into sections. */
-    private fun classItems(): List<Item> {
-        val cfg = PeekConfig.get().forClass(classTab)
-        val items = ArrayList<Item>()
-        items.add(ToggleItem("Enable text guide", { cfg.enabled }, { cfg.enabled = !cfg.enabled }))
-        items.add(HeaderItem("Show waypoints"))
-        items.add(ToggleItem("Maxor", { cfg.showMaxor }, { cfg.showMaxor = !cfg.showMaxor }))
-        items.add(ToggleItem("Storm", { cfg.showStorm }, { cfg.showStorm = !cfg.showStorm }))
-        items.add(ToggleItem("Goldor", { cfg.showGoldor }, { cfg.showGoldor = !cfg.showGoldor }))
-        items.add(ToggleItem("Necron", { cfg.showNecron }, { cfg.showNecron = !cfg.showNecron }))
-        items.add(CycleItem("Waypoint color", { cfg.color.label() }, { cfg.color.argb() }, { cfg.color = cfg.color.next() }))
-
-        // Per-class boss-room mechanics: each class gets a switch for every mechanic its own JSON uses
-        // (any element nested under a "mechanics" group). De-duped in enum order for a stable list.
-        val assign = ArrayList<Item>()
-        val used = EnumSet.noneOf(DungeonMechanic::class.java)
-        for (token in JSONData.mechanicTokens(classTab)) {
-            DungeonMechanic.fromKey(token)?.let { used.add(it) }
-        }
-        for (mechanic in used) {
-            assign.add(ToggleItem(mechanic.displayName(),
-                { cfg.mechanicEnabled(mechanic) },
-                { cfg.setMechanicEnabled(mechanic, !cfg.mechanicEnabled(mechanic)) }))
-        }
-        if (assign.isNotEmpty()) {
-            items.add(HeaderItem("Assignment"))
-            items.addAll(assign)
-        }
-        return items
+    private fun drawRowHover(mouseX: Int, mouseY: Int, row: Rect) {
+        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
     }
 
-    /** Lays out [classItems] top-to-bottom — headers compact, controls a row tall. */
-    private fun layoutClass(): List<Placed> {
-        val b = panelBody()
-        val x = b.x + 14
-        val w = b.w - 28
-        var y = b.y + 10
-        val placed = ArrayList<Placed>()
-        for (item in classItems()) {
-            if (item is HeaderItem) {
-                placed.add(Placed(item, Rect(x, y, w, HEADER_H)))
-                y += HEADER_H
-            } else {
-                placed.add(Placed(item, Rect(x, y + 2, w, 20)))
-                y += 24
-            }
-        }
-        return placed
+    /** The shared pill-and-knob switch, drawn into `rect`. */
+    private fun drawToggleControl(rect: Rect, on: Boolean) {
+        nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, rect.h / 2f)
+        val knob = rect.h - 4
+        val kx = if (on) rect.right - knob - 2 else rect.x + 2
+        ncircle(kx + knob / 2f, rect.y + 2 + knob / 2f, knob / 2f, Theme.TOGGLE_KNOB)
     }
 
-    private fun toggleRow(mouseX: Int, mouseY: Int, i: Int, label: String, value: Boolean) {
-        drawToggle(mouseX, mouseY, rowRect(i), label, value)
+    private fun drawToggle(mouseX: Int, mouseY: Int, row: Rect, label: String, value: Boolean) {
+        drawRowHover(mouseX, mouseY, row)
+        textMid(label, row.x, row, Theme.TEXT)
+        drawToggleControl(toggleControlRect(row), value)
     }
 
     /** Right-aligned toggle aside, an editable "/pc <text>" field in the middle, the spot label on the left. */
-    private fun calloutRow(mouseX: Int, mouseY: Int, i: Int, entry: Callouts.Entry, on: Boolean) {
-        val row = rowRect(i)
-        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
+    private fun drawCallout(mouseX: Int, mouseY: Int, row: Rect, entry: Callouts.Entry) {
+        drawRowHover(mouseX, mouseY, row)
         textMid(entry.label, row.x, row, Theme.TEXT)
 
         // Editable text field: shows the live buffer while focused, else the stored text.
@@ -308,34 +353,12 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             nrect(caretX, field.y + 5, 1, field.h - 10, Theme.TEXT)
         }
 
-        val c = toggleControlRect(row)
-        nrect(c.x, c.y, c.w, c.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, c.h / 2f)
-        val knob = c.h - 4
-        val kx = if (on) c.right - knob - 2 else c.x + 2
-        ncircle(kx + knob / 2f, c.y + 2 + knob / 2f, knob / 2f, Theme.TOGGLE_KNOB)
-    }
-
-    /** The editable text-field rect within a callout `row`: between the label column and the toggle. */
-    private fun calloutFieldRect(row: Rect): Rect {
-        val toggle = toggleControlRect(row)
-        val x = row.x + CALLOUT_LABEL_W
-        val w = maxOf(24, toggle.x - 10 - x)
-        return Rect(x, row.y, w, row.h)
-    }
-
-    private fun drawToggle(mouseX: Int, mouseY: Int, row: Rect, label: String, value: Boolean) {
-        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
-        textMid(label, row.x, row, Theme.TEXT)
-
-        val c = toggleControlRect(row)
-        nrect(c.x, c.y, c.w, c.h, if (value) Theme.ACCENT else Theme.TOGGLE_OFF, c.h / 2f)
-        val knob = c.h - 4
-        val kx = if (value) c.right - knob - 2 else c.x + 2
-        ncircle(kx + knob / 2f, c.y + 2 + knob / 2f, knob / 2f, Theme.TOGGLE_KNOB)
+        val on = !PeekConfig.get().callouts.disabled.contains(entry.label)
+        drawToggleControl(toggleControlRect(row), on)
     }
 
     private fun drawCycle(mouseX: Int, mouseY: Int, row: Rect, label: String, value: String, swatch: Int) {
-        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
+        drawRowHover(mouseX, mouseY, row)
         textMid(label, row.x, row, Theme.TEXT)
 
         val c = cycleControlRect(row)
@@ -349,40 +372,15 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         textMid(value, textX, c, Theme.TEXT)
     }
 
-    /** A section header: a muted label with a divider line trailing to the right edge. */
-    private fun drawHeader(row: Rect, label: String) {
-        ntext(label, row.x, row.y + (row.h - FONT) / 2f, FONT, Theme.TEXT_MUTED)
-        val lineX = row.x + NVGRenderer.textWidth(label, FONT) + 6
-        nrect(lineX, row.y + row.h / 2f, row.right - lineX, 1, Theme.DIVIDER)
-    }
-
-    /** The Settings sliders, in display order, all controlling the path arrows. */
-    private fun settingsSliders(): List<SettingSlider> {
-        val c = PeekConfig.get()
-        return listOf(
-            SettingSlider("Arrow speed", 0f, 6.0f, { c.arrowSpeed }, { v -> c.arrowSpeed = v },
-                { v -> String.format(Locale.ROOT, "%.1f/s", v) }),
-            SettingSlider("Arrow size", 0.25f, 1.5f, { c.arrowSize }, { v -> c.arrowSize = v },
-                { v -> String.format(Locale.ROOT, "%.2f", v) }),
-            SettingSlider("Visibility", 0f, 1.0f, { c.arrowAlpha }, { v -> c.arrowAlpha = v },
-                { v -> "${Math.round(v * 100)}%" }),
-            SettingSlider("Thickness", 1.0f, 20.0f, { c.arrowThickness }, { v -> c.arrowThickness = v },
-                { v -> String.format(Locale.ROOT, "%.1f", v) }),
-            SettingSlider("Arrow spacing", 1.0f, 8.0f, { c.arrowSpacing }, { v -> c.arrowSpacing = v },
-                { v -> String.format(Locale.ROOT, "%.1f", v) }),
-        )
-    }
-
-    private fun sliderRow(mouseX: Int, mouseY: Int, i: Int, slider: SettingSlider) {
-        val row = rowRect(i)
-        if (row.contains(mouseX, mouseY)) nrect(row.x - 6, row.y - 3, row.w + 12, row.h + 6, Theme.ROW_BG, 4)
+    private fun drawSlider(mouseX: Int, mouseY: Int, row: Rect, slider: SliderItem) {
+        drawRowHover(mouseX, mouseY, row)
         textMid(slider.label, row.x, row, Theme.TEXT)
 
-        val c = cycleControlRect(i)
+        val c = cycleControlRect(row)
         val trackX = c.x.toFloat()
         val trackW = (c.w - SLIDER_VAL_W).toFloat()
         val trackY = c.y + c.h / 2f
-        val value = slider.getter()
+        val value = slider.get()
         val frac = clamp01((value - slider.min) / (slider.max - slider.min))
         nrect(trackX, trackY - 1.5f, trackW, 3, Theme.TOGGLE_OFF, 1.5f)
         nrect(trackX, trackY - 1.5f, trackW * frac, 3, Theme.ACCENT, 1.5f)
@@ -390,31 +388,12 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         textMid(slider.fmt(value), trackX + trackW + 6, c, Theme.TEXT)
     }
 
-    /** The Settings slider whose track row is under the cursor, or -1. */
-    private fun sliderAt(mx: Double, my: Double): Int {
-        val sliders = settingsSliders()
-        for (i in sliders.indices) {
-            val c = cycleControlRect(i)
-            val row = rowRect(i)
-            if (mx >= c.x && mx <= c.right && my >= row.y - 3 && my <= row.bottom + 3) return i
-        }
-        return -1
+    /** A section header: a muted label with a divider line trailing to the right edge. */
+    private fun drawHeader(row: Rect, label: String) {
+        ntext(label, row.x, row.y + (row.h - FONT) / 2f, FONT, Theme.TEXT_MUTED)
+        val lineX = row.x + NVGRenderer.textWidth(label, FONT) + 6
+        nrect(lineX, row.y + row.h / 2f, row.right - lineX, 1, Theme.DIVIDER)
     }
-
-    /** Sets slider `i`'s bound value from the cursor x, snapped to a clean step. */
-    private fun setSliderFromMouse(i: Int, mx: Double) {
-        val slider = settingsSliders()[i]
-        val c = cycleControlRect(i)
-        val trackW = (c.w - SLIDER_VAL_W).toFloat()
-        val frac = clamp01(((mx - c.x) / trackW).toFloat())
-        var value = slider.min + frac * (slider.max - slider.min)
-        // Finer steps for the smaller-range sliders (visibility 0..1, arrow size ≤1.5).
-        val step = if (slider.max <= 1.0f) 0.01f else if (slider.max <= 2.0f) 0.05f else 0.1f
-        value = Math.round(value / step) * step
-        slider.setter(value)
-    }
-
-    private fun clamp01(v: Float): Float = maxOf(0f, minOf(1f, v))
 
     // --- input ------------------------------------------------------------
 
@@ -431,6 +410,7 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             if (categoryRect(i).contains(mx, my)) {
                 commitEdit()
                 category = categories[i]
+                rebuild()
                 return true
             }
         }
@@ -438,92 +418,93 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             for (i in CLASS_TABS.indices) {
                 if (classTabRect(i).contains(mx, my)) {
                     classTab = CLASS_TABS[i]
+                    rebuild()
                     return true
                 }
             }
-            if (handleSettingClick(mx, my)) return true
-        } else if (category == Category.CALLOUTS && handleCalloutsClick(mx, my)) {
-            return true
-        } else if (category == Category.SETTINGS) {
-            val i = sliderAt(mx, my)
-            if (i >= 0) {
-                draggingSlider = i
-                setSliderFromMouse(i, mx)
-                return true
-            }
-            // Click the DB block color row to cycle to the next color.
-            if (rowRect(settingsSliders().size).contains(mx, my)) {
-                val cfg = PeekConfig.get()
-                cfg.dbBlockColor = cfg.dbBlockColor.next()
-                cfg.save()
-                return true
-            }
         }
+        if (clickRow(mx, my)) return true
+        commitEdit() // clicked empty space — finish any in-progress callout edit
         return super.mouseClicked(event, doubleClick)
     }
 
+    /** Dispatches a click to the row under the cursor; every category goes through the same [placed] model. */
+    private fun clickRow(mx: Double, my: Double): Boolean {
+        for (p in placed) {
+            if (!p.rect.contains(mx, my)) continue
+            when (val item = p.item) {
+                is ToggleItem -> {
+                    commitEdit()
+                    item.action()
+                    PeekConfig.get().save()
+                }
+                is CycleItem -> {
+                    commitEdit()
+                    item.action()
+                    PeekConfig.get().save()
+                }
+                is SliderItem -> {
+                    val c = cycleControlRect(p.rect)
+                    if (mx < c.x || mx > c.right) return false // the label side isn't draggable
+                    draggingSlider = p
+                    setSliderFromMouse(p, mx)
+                }
+                is CalloutItem -> clickCallout(p.rect, item.entry, mx, my)
+                else -> return false // header/note — not interactive
+            }
+            return true
+        }
+        return false
+    }
+
+    private fun clickCallout(row: Rect, entry: Callouts.Entry, mx: Double, my: Double) {
+        if (calloutFieldRect(row).contains(mx, my)) {
+            if (entry.label != editingCallout) {
+                commitEdit() // focus this field for editing
+                editingCallout = entry.label
+                editBuffer = entry.text ?: ""
+            }
+            return
+        }
+        commitEdit()
+        if (toggleControlRect(row).contains(mx, my)) {
+            PeekConfig.get().callouts.toggle(entry.label)
+            PeekConfig.get().save()
+        }
+    }
+
     override fun mouseDragged(event: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
-        if (draggingSlider >= 0) {
-            setSliderFromMouse(draggingSlider, event.x())
+        val slider = draggingSlider
+        if (slider != null) {
+            setSliderFromMouse(slider, event.x())
             return true
         }
         return super.mouseDragged(event, dragX, dragY)
     }
 
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
-        if (draggingSlider >= 0) {
-            draggingSlider = -1
+        if (draggingSlider != null) {
+            draggingSlider = null
             PeekConfig.get().save()
             return true
         }
         return super.mouseReleased(event)
     }
 
-    private fun handleSettingClick(mx: Double, my: Double): Boolean {
-        for (p in layoutClass()) {
-            if (!p.rect.contains(mx, my)) continue
-            when (val item = p.item) {
-                is ToggleItem -> item.action()
-                is CycleItem -> item.action()
-                else -> return false // header — not interactive
-            }
-            PeekConfig.get().save()
-            return true
-        }
-        return false
+    /** Sets a slider row's bound value from the cursor x, snapped to a clean step. */
+    private fun setSliderFromMouse(placed: Placed, mx: Double) {
+        val slider = placed.item as? SliderItem ?: return
+        val c = cycleControlRect(placed.rect)
+        val trackW = (c.w - SLIDER_VAL_W).toFloat()
+        val frac = clamp01(((mx - c.x) / trackW).toFloat())
+        var value = slider.min + frac * (slider.max - slider.min)
+        // Finer steps for the smaller-range sliders (visibility 0..1, arrow size ≤1.5).
+        val step = if (slider.max <= 1.0f) 0.01f else if (slider.max <= 2.0f) 0.05f else 0.1f
+        value = Math.round(value / step) * step
+        slider.set(value)
     }
 
-    private fun handleCalloutsClick(mx: Double, my: Double): Boolean {
-        val cc = PeekConfig.get().callouts
-        if (rowRect(0).contains(mx, my)) {
-            commitEdit()
-            cc.enabled = !cc.enabled // master toggle
-            PeekConfig.get().save()
-            return true
-        }
-        val entries = Callouts.entries()
-        for (i in entries.indices) {
-            val row = rowRect(i + 1)
-            if (!row.contains(mx, my)) continue
-            val e = entries[i]
-            if (calloutFieldRect(row).contains(mx, my)) {
-                if (e.label != editingCallout) {
-                    commitEdit() // focus this field for editing
-                    editingCallout = e.label
-                    editBuffer = e.text ?: ""
-                }
-                return true
-            }
-            commitEdit()
-            if (toggleControlRect(row).contains(mx, my)) {
-                cc.toggle(e.label)
-                PeekConfig.get().save()
-            }
-            return true
-        }
-        commitEdit() // clicked empty space in the panel — finish any edit
-        return false
-    }
+    private fun clamp01(v: Float): Float = maxOf(0f, minOf(1f, v))
 
     /** Saves the in-progress callout text edit (if any) to config and clears the focus. */
     private fun commitEdit() {
@@ -531,6 +512,7 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         PeekConfig.get().callouts.setText(editing, editBuffer)
         PeekConfig.get().save()
         editingCallout = null
+        rebuild() // the cached callout rows carry the effective text — refresh them
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
@@ -565,11 +547,22 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         /** Width reserved at the right of a slider control for its value text. */
         private const val SLIDER_VAL_W = 30
 
-        /** Height of a section header in the class panel. */
+        /** Height of a section header row. */
         private const val HEADER_H = 16
+
+        /** Vertical distance between the tops of consecutive control rows. */
+        private const val ROW_STEP = 24
 
         private val CLASS_TABS = arrayOf(
             DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK,
+        )
+
+        /** The per-boss visibility toggles, in fight order. */
+        private val BOSS_TOGGLES = listOf(
+            DungeonPhase.BOSS_MAXOR to "Maxor",
+            DungeonPhase.BOSS_STORM to "Storm",
+            DungeonPhase.BOSS_GOLDOR to "Goldor",
+            DungeonPhase.BOSS_NECRON to "Necron",
         )
 
         private const val PANEL_W = 380
@@ -577,7 +570,6 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         private const val TITLE_H = 20
         private const val SIDEBAR_W = 104
         private const val TOPBAR_H = 24
-        private const val ROW_H = 26
         private const val FONT = 9f
 
         /** Width of the label column in a Callouts row, before the editable text field. */

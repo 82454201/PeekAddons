@@ -1,10 +1,8 @@
 package org.peekaddons.skyblock.client.dungeon
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
-import net.minecraft.network.chat.Component
 import org.peekaddons.skyblock.client.SkyblockClient
-import org.peekaddons.skyblock.client.util.TextUtil
+import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import java.util.regex.Pattern
 
 /**
@@ -36,14 +34,13 @@ object TickTimers {
     private val STORM_PY = Pattern.compile("^\\[BOSS] Storm: (?:ENERGY HEED MY CALL|THUNDER LET ME BE YOUR CATALYST)!$")
 
     /**
-     * Registers the chat (start) listener and the client-tick re-arm. The per-tick decrement is driven
+     * Registers the chat (start) handler and the client-tick re-arm. The per-tick decrement is driven
      * separately by [onServerTick] (from the packet mixin). Call once at init.
      */
     @JvmStatic
     fun register() {
-        ClientReceiveMessageEvents.GAME.register { message, overlay ->
-            if (!overlay) onChat(message)
-        }
+        // Uses the case-preserved line: the PY shout is matched case-sensitively.
+        ChatDispatcher.subscribe { line, _ -> onChat(line) }
         // Re-arm everything between fights; timing-uncritical, so the client tick is fine here.
         ClientTickEvents.END_CLIENT_TICK.register { _ ->
             if (!SkyblockClient.dungeon().inBoss()) {
@@ -55,8 +52,7 @@ object TickTimers {
         }
     }
 
-    private fun onChat(message: Component) {
-        val line = TextUtil.clean(message) // case preserved: the PY shout is matched case-sensitively
+    private fun onChat(line: String) {
         when {
             GOLDOR.matcher(line).matches() -> {
                 ee2Ticks = EE2_TICKS

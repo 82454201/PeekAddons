@@ -1,7 +1,6 @@
 package org.peekaddons.skyblock.client.waypoint.render
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.gizmos.GizmoStyle
 import net.minecraft.gizmos.Gizmos
@@ -10,24 +9,22 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.peekaddons.skyblock.client.callout.Callouts
+import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import org.peekaddons.skyblock.client.config.PeekConfig
-import org.peekaddons.skyblock.client.data.JSONDataLoader
+import org.peekaddons.skyblock.client.data.RouteData
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.dungeon.DungeonState
 import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
-import org.peekaddons.skyblock.client.util.TextUtil
 import org.peekaddons.skyblock.client.waypoint.build.DungeonBreakerBlockBuilder
 import org.peekaddons.skyblock.client.waypoint.build.GoldorSections
 import org.peekaddons.skyblock.client.waypoint.build.StormSequence
 import org.peekaddons.skyblock.client.waypoint.build.WaypointBuilder
-import org.peekaddons.skyblock.client.waypoint.marker.DungeonBreakerBlock
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.peekaddons.skyblock.client.waypoint.marker.PathRibbon
 import org.peekaddons.skyblock.client.waypoint.marker.Waypoint
 import org.peekaddons.skyblock.client.waypoint.render.WaypointIconOverlay.IconMarker
 import org.peekaddons.skyblock.client.waypoint.render.WaypointIconOverlay.TextMarker
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -46,7 +43,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** The phase a callout was last armed for; a change re-arms (clears [firedCallouts]). */
     private var calloutPhase: DungeonPhase? = null
 
-    /** Texts of callouts already shown this phase, so each fires once. */
+    /** Guide keys of callouts already shown this phase, so each fires once. */
     private val firedCallouts = HashSet<String>()
 
     /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
@@ -59,14 +56,14 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     private val storm = StormSequence()
     private var stormRunning = false
 
-    /** Registers the per-tick emission hook and the Goldor section-progress chat listener. Call once. */
+    /** Registers the per-tick emission hook and the Goldor section-progress chat handler. Call once. */
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { client -> onTick(client) })
-        // Goldor sections advance off gate-destroyed messages — feed chat in while in that phase.
-        ClientReceiveMessageEvents.GAME.register { message, overlay ->
-            if (!overlay && dungeon.phase() == DungeonPhase.BOSS_GOLDOR) {
-                goldorSections.onChat(TextUtil.clean(message).lowercase(Locale.ROOT))
-            }
+        // Goldor sections advance off gate-destroyed messages — feed chat in while in that phase. The dungeon
+        // state machine subscribes to the dispatcher first, so for the line that *enters* BOSS_GOLDOR the
+        // phase is already updated by the time this handler sees it.
+        ChatDispatcher.subscribe { _, lower ->
+            if (dungeon.phase() == DungeonPhase.BOSS_GOLDOR) goldorSections.onChat(lower)
         }
     }
 
@@ -147,10 +144,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     }
 
     /** Text markers for each db-block label, in the configured db-block color, for the HUD overlay. */
-    private fun dbLabelMarkers(labels: List<DungeonBreakerBlockBuilder.Label>): List<TextMarker> {
+    private fun dbLabelMarkers(labels: List<RouteData.TextLabel>): List<TextMarker> {
         if (labels.isEmpty()) return emptyList()
         val color = ARGB.opaque(PeekConfig.get().dbBlockColor.argb())
-        return labels.map { TextMarker(Vec3.atCenterOf(it.pos), it.text, color, DB_LABEL_SCALE) }
+        return labels.map { TextMarker(it.center, it.text, color, DB_LABEL_SCALE) }
     }
 
     /** Adds an icon marker (at its center, in its own tint) for each icon-bearing marker in the list. */
@@ -231,9 +228,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         }
         val elapsedSec = (millisInPhase / 1000L).toInt()
         for (callout in WaypointBuilder.calloutsFor(phase, localClass)) {
-            val message = callout.message ?: continue
-            if (elapsedSec >= callout.atSec && firedCallouts.add(message)) {
-                GuideWidget.show(JSONDataLoader.timedMessage(message, message))
+            if (elapsedSec >= callout.atSec && firedCallouts.add(callout.key)) {
+                GuideWidget.show(callout.message)
             }
         }
     }

@@ -50,7 +50,7 @@ object ScoreboardParser {
 
     /** True when the sidebar title identifies a Hypixel SkyBlock server. */
     @JvmStatic
-    fun onSkyblock(): Boolean = title().uppercase().contains("SKYBLOCK")
+    fun onSkyblock(): Boolean = title().contains("SKYBLOCK", ignoreCase = true)
 
     /** Determines the current floor from the sidebar, scanning all lines for a floor token. */
     @JvmStatic

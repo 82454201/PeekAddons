@@ -1,14 +1,13 @@
 package org.peekaddons.skyblock.client.data
 
 import com.google.gson.JsonArray
-import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import java.util.EnumMap
 
 /**
- * The in-memory F7 boss data, loaded from the per-class JSON files by [JSONDataLoader] and queried by
- * `WaypointBuilder` / `DungeonBreakerBlockBuilder`. The nested classes are plain GSON POJOs mirroring the
- * JSON schema (one file per [DungeonClass]); see the bundled defaults under `assets/skyblock/data/`.
+ * The raw F7 boss data schema: plain GSON POJOs mirroring the per-class JSON files (one per dungeon class;
+ * see the bundled defaults under `assets/skyblock/data/`). Loaded by [JSONDataLoader] and immediately
+ * compiled by [RouteData] into the runtime types the builders query — nothing reads these POJOs per tick.
  */
 object JSONData {
 
@@ -46,7 +45,7 @@ object JSONData {
     /** A route waypoint (destination). `fromSec`/`untilSec` are null for "whole phase". */
     class SpotData : Element() {
         @JvmField var label: String? = null
-        // Either a single block [x,y,z], or a vertex pair [[x,y,z],[x,y,z]] (icon spans a→b). See posSpan.
+        // Either a single block [x,y,z], or a vertex pair [[x,y,z],[x,y,z]]; parsed by RouteData at compile.
         @JvmField var pos: JsonArray? = null
         @JvmField var fromSec: Int? = null
         @JvmField var untilSec: Int? = null
@@ -98,40 +97,5 @@ object JSONData {
     class CalloutData {
         @JvmField var guide: String? = null
         @JvmField var atSec: Int = 0
-    }
-
-    // --- holder ---------------------------------------------------------------------------------
-
-    @Volatile
-    private var classes: Map<DungeonClass, ClassData> = EnumMap(DungeonClass::class.java)
-
-    /** Replaces the loaded data (called by [JSONDataLoader] on init/reload). */
-    @JvmStatic
-    fun set(loaded: Map<DungeonClass, ClassData>) {
-        classes = loaded
-    }
-
-    /** Every loaded class's data. */
-    @JvmStatic
-    fun all(): Map<DungeonClass, ClassData> = classes
-
-    /** The phase data for a class, or `null` if the class or phase has none. */
-    @JvmStatic
-    fun phase(dungeonClass: DungeonClass, phase: DungeonPhase): PhaseData? =
-        classes[dungeonClass]?.phases?.get(phase)
-
-    /** Every distinct non-null `mechanic` token tagged on any element in the class's files. */
-    @JvmStatic
-    fun mechanicTokens(dungeonClass: DungeonClass): Set<String> {
-        val classData = classes[dungeonClass] ?: return emptySet()
-        val tokens = LinkedHashSet<String>()
-        for (phase in classData.phases.values) {
-            for (list in listOf(phase.spots, phase.paths, phase.dbBlocks, phase.labels)) {
-                for (element in list) {
-                    element.mechanic?.let { tokens.add(it) }
-                }
-            }
-        }
-        return tokens
     }
 }

@@ -24,6 +24,9 @@ enum class DungeonFloor(private val display: String, private val shortToken: Str
     M7("Master 7", "M7"),
     UNKNOWN("Unknown", "?");
 
+    /** The parenthesized scoreboard form, e.g. `"(F7)"`, precomputed for the per-line contains scan. */
+    private val parenToken = "($shortToken)"
+
     fun displayName(): String = display
 
     /** Short token as it appears on the scoreboard, e.g. `"F7"` / `"M7"`. */
@@ -33,17 +36,16 @@ enum class DungeonFloor(private val display: String, private val shortToken: Str
     fun isSeventh(): Boolean = this == F7 || this == M7
 
     companion object {
-        /**
-         * Parses the floor token from a scoreboard line such as `"The Catacombs (F7)"`. Master floors are
-         * checked before normal floors so `"M7"` is not mistaken for `"7"`.
-         */
+        /** Scoreboard-token match order: master floors first so `"M7"` is not mistaken for `"F7"`/`"7"`. */
+        private val TOKEN_MATCH_ORDER = arrayOf(M1, M2, M3, M4, M5, M6, M7, F1, F2, F3, F4, F5, F6, F7)
+
+        /** Parses the floor token from a scoreboard line such as `"The Catacombs (F7)"`. */
         @JvmStatic
         fun fromScoreboard(line: String?): DungeonFloor {
             if (line == null) return UNKNOWN
             val upper = line.uppercase(Locale.ROOT)
-            // Match the longest/most-specific tokens first.
-            for (floor in arrayOf(M1, M2, M3, M4, M5, M6, M7, F1, F2, F3, F4, F5, F6, F7)) {
-                if (upper.contains("(${floor.shortToken})")) return floor
+            for (floor in TOKEN_MATCH_ORDER) {
+                if (upper.contains(floor.parenToken)) return floor
             }
             if (upper.contains("ENTRANCE")) return ENTRANCE
             return UNKNOWN

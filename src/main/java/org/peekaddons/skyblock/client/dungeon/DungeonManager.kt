@@ -1,13 +1,10 @@
 package org.peekaddons.skyblock.client.dungeon
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
-import net.minecraft.network.chat.Component
+import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import org.peekaddons.skyblock.client.parser.ScoreboardParser
 import org.peekaddons.skyblock.client.parser.TabListParser
-import org.peekaddons.skyblock.client.util.TextUtil
 import org.slf4j.LoggerFactory
-import java.util.Locale
 
 /**
  * The dungeon state machine. Owns the single [DungeonState], polls the scoreboard/tab list each second for
@@ -32,9 +29,8 @@ class DungeonManager {
                 poll()
             }
         }
-        ClientReceiveMessageEvents.GAME.register { message, overlay ->
-            if (!overlay) onChat(message)
-        }
+        // Must be the dispatcher's first subscriber: later handlers (Goldor sections) read the phase this sets.
+        ChatDispatcher.subscribe { _, lower -> onChat(lower) }
         LOGGER.info("Dungeon state machine registered")
     }
 
@@ -83,10 +79,8 @@ class DungeonManager {
 
     // --- chat-driven phase transitions -------------------------------------
 
-    private fun onChat(message: Component) {
-        val line = TextUtil.clean(message).lowercase(Locale.ROOT)
-        if (line.isEmpty()) return
-
+    /** `line` is the cleaned, lowercased chat text from the [ChatDispatcher]. */
+    private fun onChat(line: String) {
         if (matchesAny(line, DungeonTriggers.DUNGEON_COMPLETE)) {
             state.setPhase(DungeonPhase.COMPLETE)
             return
@@ -134,9 +128,10 @@ class DungeonManager {
             return sb.toString()
         }
 
+        /** Whether the (lowercased) line contains any trigger; [DungeonTriggers] stores them pre-lowercased. */
         private fun matchesAny(line: String, triggers: Array<String>): Boolean {
             for (trigger in triggers) {
-                if (line.contains(trigger.lowercase(Locale.ROOT))) return true
+                if (line.contains(trigger)) return true
             }
             return false
         }

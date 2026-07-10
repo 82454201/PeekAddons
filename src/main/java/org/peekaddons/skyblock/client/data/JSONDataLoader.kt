@@ -2,7 +2,6 @@ package org.peekaddons.skyblock.client.data
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonArray
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
@@ -10,11 +9,8 @@ import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
-import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
-import net.minecraft.resources.Identifier
-import net.minecraft.world.phys.AABB
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
@@ -33,8 +29,10 @@ private const val RESOURCE_BASE = "/assets/skyblock/data/"
 private const val SOURCE_BASE = "src/main/resources/assets/skyblock/data/"
 
 /**
- * Loads the F7 boss data from per-class JSON files and exposes the converters that turn the raw POJOs
- * ([JSONData]) into the engine's runtime types (icons, [Component] trigger text, [AABB] boxes, block lists).
+ * Loads the F7 boss data from per-class JSON files: seeds missing files from the bundled defaults, parses
+ * them into the [JSONData] POJOs (via the custom deserializers below), and hands them to [RouteData.compile]
+ * to be converted into render-ready runtime types. Also owns the guide/partychat message files and their
+ * lookups (trigger/timed messages as styled [Component]s).
  *
  * Each class's file lives in `config/peekaddons/<class>.json`, seeded on first run from the bundled default at
  * `assets/skyblock/data/<class>.json`. [reload] re-reads them live (wired to `/pa reload`).
@@ -63,14 +61,6 @@ object JSONDataLoader {
     private const val PARTYCHAT_FILE = "partychat.json"
     @Volatile private var partyChat = PartyChatData()
 
-    /** Named sprite registry referenced by `"icon"` in the JSON (raw texture paths stay here). */
-    private val ICONS: Map<String, Marker.Icon> = mapOf(
-        "JUMP_BOOST" to Marker.Icon(Identifier.parse("minecraft:textures/mob_effect/jump_boost.png"), 18),
-        "BLAZE_ROD" to Marker.Icon(Identifier.parse("minecraft:textures/item/blaze_rod.png"), 16),
-        "HASTE" to Marker.Icon(Identifier.parse("minecraft:textures/mob_effect/haste.png"), 18),
-        "SPEED" to Marker.Icon(Identifier.parse("minecraft:textures/mob_effect/speed.png"), 18),
-    )
-
     private var seededThisReload = 0
 
     /** Seeds (first run) and loads every class file. Call once at startup. */
@@ -81,13 +71,14 @@ object JSONDataLoader {
     @JvmStatic
     fun reload() {
         seededThisReload = 0
+        // Guide + partychat first: compiling the class routes resolves trigger/callout messages through them.
+        guideData = load(GUIDE_FILE, GuideData::class.java) { GuideData() }
+        partyChat = load(PARTYCHAT_FILE, PartyChatData::class.java) { PartyChatData() }
         val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
         for ((cls, file) in FILES) {
             loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
         }
-        JSONData.set(loaded)
-        guideData = load(GUIDE_FILE, GuideData::class.java) { GuideData() }
-        partyChat = load(PARTYCHAT_FILE, PartyChatData::class.java) { PartyChatData() }
+        RouteData.compile(loaded)
         LOGGER.info(
             "Loaded F7 data ({} classes) + guide texts from {} ({} file(s) auto-seeded)",
             loaded.size, DIR, seededThisReload,
@@ -190,16 +181,7 @@ object JSONDataLoader {
         }
     }
 
-    // --- converters: POJO -> runtime types ------------------------------------------------------
-
-    /** The sprite for an icon registry name, or `null` if the name is null/unknown. */
-    @JvmStatic
-    fun icon(name: String?): Marker.Icon? {
-        if (name == null) return null
-        val found = ICONS[name]
-        if (found == null) LOGGER.warn("Unknown icon name '{}' in F7 data", name)
-        return found
-    }
+    // --- message converters (used by RouteData at compile time) ---------------------------------
 
     /** A [Marker.Trigger] from its POJO, or `null`. The message comes from the `guide` key, else inline `parts`. */
     @JvmStatic
@@ -242,64 +224,6 @@ object JSONDataLoader {
         return message
     }
 
-    /** A block position from a 3-int array. */
-    @JvmStatic
-    fun pos(xyz: IntArray): BlockPos = BlockPos(xyz[0], xyz[1], xyz[2])
-
-    /**
-     * A spot's vertices, parsed from a flexible `"pos"`: a single block `[x,y,z]` or a vertex pair
-     * `[[x,y,z],[x,y,z]]`. `b` is `null` for the single form; when set, the icon is drawn spanning `a`→`b`
-     * while the marker itself (box, label, endpoint) sits at [anchor].
-     */
-    class PosSpan(@JvmField val a: BlockPos, @JvmField val b: BlockPos?) {
-        val isPair: Boolean get() = b != null
-
-        /** The single block (single form); undefined for a pair, which uses [aabb] instead. */
-        fun anchor(): BlockPos = a
-
-        /** The box enclosing both vertices inclusively — the filled region drawn for a two-vertex spot. */
-        fun aabb(): AABB {
-            val hi = b ?: a
-            return AABB(
-                minOf(a.x, hi.x).toDouble(), minOf(a.y, hi.y).toDouble(), minOf(a.z, hi.z).toDouble(),
-                (maxOf(a.x, hi.x) + 1).toDouble(), (maxOf(a.y, hi.y) + 1).toDouble(), (maxOf(a.z, hi.z) + 1).toDouble(),
-            )
-        }
-    }
-
-    /** Parses a [JSONData.SpotData] `pos` array into its [PosSpan] (single vertex, or a vertex pair). */
-    @JvmStatic
-    fun posSpan(pos: JsonArray): PosSpan {
-        // Single form [x,y,z] — three number primitives. Pair form [[x,y,z],[x,y,z]] — nested arrays.
-        if (pos.size() >= 1 && pos.get(0).isJsonArray) {
-            return PosSpan(
-                blockPos(pos.get(0).asJsonArray),
-                if (pos.size() >= 2) blockPos(pos.get(1).asJsonArray) else null,
-            )
-        }
-        return PosSpan(blockPos(pos), null)
-    }
-
-    private fun blockPos(xyz: JsonArray): BlockPos = BlockPos(xyz.get(0).asInt, xyz.get(1).asInt, xyz.get(2).asInt)
-
-    /** Every block position inside the inclusive box. */
-    @JvmStatic
-    fun boxBlocks(box: JSONData.BoxData): List<BlockPos> = boxBlocks(box.from!!, box.to!!)
-
-    /** Every block position inside the inclusive box between two opposite corners. */
-    @JvmStatic
-    fun boxBlocks(f: IntArray, t: IntArray): List<BlockPos> {
-        val blocks = ArrayList<BlockPos>()
-        for (x in minOf(f[0], t[0])..maxOf(f[0], t[0])) {
-            for (y in minOf(f[1], t[1])..maxOf(f[1], t[1])) {
-                for (z in minOf(f[2], t[2])..maxOf(f[2], t[2])) {
-                    blocks.add(BlockPos(x, y, z))
-                }
-            }
-        }
-        return blocks
-    }
-
     /**
      * Deserializes a class file's `phases`, allowing one key to list several comma-separated boss phases
      * (e.g. `"BOSS_MAXOR,BOSS_STORM"`) that share a single [JSONData.PhaseData]. Combined keys are applied
@@ -314,16 +238,14 @@ object JSONDataLoader {
             val phases = phasesElement.asJsonObject
             val fromCombined = HashSet<DungeonPhase>()
 
-            // Pass 1: combined (comma-listed) keys — the shared base for each listed phase.
+            // Pass 1: combined (comma-listed) keys — the shared base for each listed phase, deserialized
+            // fresh per phase so no PhaseData instance is aliased across phases.
             for ((key, value) in phases.entrySet()) {
                 if (!key.contains(",")) continue
-                val base = context.deserialize<JSONData.PhaseData>(value, JSONData.PhaseData::class.java)
                 for (part in key.split(",")) {
-                    val phase = phaseOf(part, key)
-                    if (phase != null) {
-                        data.phases[phase] = base
-                        fromCombined.add(phase)
-                    }
+                    val phase = phaseOf(part, key) ?: continue
+                    data.phases[phase] = context.deserialize(value, JSONData.PhaseData::class.java)
+                    fromCombined.add(phase)
                 }
             }
 

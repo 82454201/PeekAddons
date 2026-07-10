@@ -1,6 +1,5 @@
 package org.peekaddons.skyblock.client.waypoint.marker
 
-import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.AABB
 
@@ -22,8 +21,5 @@ data class DungeonBreakerBlock(override val box: AABB, override val color: Int) 
 
         /** Tint for the Haste sprite: white at 25% alpha, so it draws translucent. */
         const val HASTE_ICON_ARGB = 0x40FFFFFF
-
-        /** A highlight on the single block at `pos`. */
-        fun at(pos: BlockPos, color: Int): DungeonBreakerBlock = DungeonBreakerBlock(AABB(pos), color)
     }
 }

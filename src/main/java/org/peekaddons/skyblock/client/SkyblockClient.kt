@@ -2,6 +2,7 @@ package org.peekaddons.skyblock.client
 
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry
+import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import org.peekaddons.skyblock.client.command.Commands
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.JSONDataLoader
@@ -39,6 +40,10 @@ object SkyblockClient : ClientModInitializer {
         Keybinds.register()
         Commands.register()
 
+        // Single chat pipeline: cleans each message once and fans it out in subscription order. The dungeon
+        // state machine MUST subscribe first — the Goldor section tracker (subscribed by the waypoint
+        // renderer below) keys off the phase the state machine sets from the very same chat line.
+        ChatDispatcher.register()
         DUNGEON.register()
 
         // The F7 waypoint engine: reads the live dungeon state and draws in-world boss-room waypoints
