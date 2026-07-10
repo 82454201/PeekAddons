@@ -14,6 +14,7 @@ import net.minecraft.network.chat.MutableComponent
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.dashboard.Theme
+import org.peekaddons.skyblock.client.util.EnvPaths
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Type
@@ -45,7 +46,8 @@ object JSONDataLoader {
         .registerTypeAdapter(JSONData.PhaseData::class.java, PhaseDataDeserializer())
         .create()
 
-    private val DIR: Path = FabricLoader.getInstance().configDir.resolve("peekaddons")
+    // Lazy so loading this class never touches the Fabric loader (headless dashboard preview).
+    private val DIR: Path by lazy { EnvPaths.configDir().resolve("peekaddons") }
 
     /** The per-class data files (filename = lowercased class name). */
     private val FILES: Map<DungeonClass, String> = mapOf(

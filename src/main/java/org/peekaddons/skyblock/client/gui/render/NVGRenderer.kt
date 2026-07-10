@@ -1,7 +1,6 @@
 package org.peekaddons.skyblock.client.gui.render
 
 import net.minecraft.client.Minecraft
-import net.minecraft.resources.Identifier
 import org.lwjgl.nanovg.NVGColor
 import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_LEFT
 import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_TOP
@@ -56,6 +55,9 @@ object NVGRenderer {
     private val COLOR: NVGColor = NVGColor.malloc()
     private val SCISSORS = ArrayDeque<FloatArray>()
 
+    /** Classpath location of the bundled dashboard font (also works headless, without a resource manager). */
+    private const val FONT_RESOURCE = "/assets/skyblock/font.ttf"
+
     private fun ensureInit() {
         if (initialized) return
         vg = nvgCreate(NVG_ANTIALIAS or NVG_STENCIL_STROKES)
@@ -63,8 +65,8 @@ object NVGRenderer {
         try {
             defaultFontRef = Font(
                 "peek-default",
-                Minecraft.getInstance().resourceManager
-                    .getResource(Identifier.parse("skyblock:font.ttf")).orElseThrow().open(),
+                NVGRenderer::class.java.getResourceAsStream(FONT_RESOURCE)
+                    ?: throw IllegalStateException("Missing bundled font $FONT_RESOURCE"),
             )
             getFontId(defaultFontRef)
         } catch (e: Exception) {
@@ -85,11 +87,12 @@ object NVGRenderer {
         return if (window.screenWidth == 0) 1f else window.width.toFloat() / window.screenWidth
     }
 
+    /** `dpr` = framebuffer px per logical px; defaults to the game window's ratio (pass it when headless). */
     @JvmStatic
-    fun beginFrame(width: Float, height: Float) {
+    @JvmOverloads
+    fun beginFrame(width: Float, height: Float, dpr: Float = devicePixelRatio()) {
         ensureInit()
         if (drawing) throw IllegalStateException("[NVGRenderer] beginFrame called while already drawing")
-        val dpr = devicePixelRatio()
         nvgBeginFrame(vg, width / dpr, height / dpr, dpr)
         nvgTextAlign(vg, NVG_ALIGN_LEFT or NVG_ALIGN_TOP)
         drawing = true

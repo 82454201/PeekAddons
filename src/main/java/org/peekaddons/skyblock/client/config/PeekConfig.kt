@@ -2,8 +2,8 @@ package org.peekaddons.skyblock.client.config
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
-import net.fabricmc.loader.api.FabricLoader
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
+import org.peekaddons.skyblock.client.util.EnvPaths
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -74,7 +74,9 @@ class PeekConfig {
     companion object {
         private val LOGGER = LoggerFactory.getLogger("skyblock/config")
         private val GSON: Gson = GsonBuilder().setPrettyPrinting().create()
-        private val PATH: Path = FabricLoader.getInstance().configDir.resolve("peekaddons.json")
+
+        // Lazy so loading this class never touches the Fabric loader (headless dashboard preview).
+        private val PATH: Path by lazy { EnvPaths.configDir().resolve("peekaddons.json") }
 
         private var instance: PeekConfig? = null
 

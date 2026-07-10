@@ -109,6 +109,25 @@ dependencies {
     }
 }
 
+// Standalone dashboard previewer: the DashboardView in a bare GLFW window (no Minecraft boot), for
+// iterating on the dashboard design. Own source set so it never ships in the mod jar; it borrows the
+// main classpath (which already carries LWJGL + natives via the Minecraft dev deps).
+sourceSets {
+    preview {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('dashboardPreview', JavaExec) {
+    group = 'peekaddons'
+    description = 'Opens the dashboard UI in a bare GLFW window (no Minecraft boot). R reloads theme.json.'
+    classpath = sourceSets.preview.runtimeClasspath
+    mainClass = 'org.peekaddons.skyblock.preview.DashboardPreview'
+    // Repo root, so the headless config fallback (run/config/peekaddons) hits the dev client's files.
+    workingDir = rootDir
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version

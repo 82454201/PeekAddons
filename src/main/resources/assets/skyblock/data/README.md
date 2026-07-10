@@ -268,9 +268,12 @@ editable without a rebuild.
 
 ## `theme.json` (dashboard appearance)
 
-Skins the `/pa` dashboard without a rebuild: edit → `/pa reload` → reopen (P). Both maps are
-optional and partial — a missing key keeps the built-in dark default, and deleting an entry
-restores it on the next reload. The bundled default lists every supported key with its stock value.
+Skins the `/pa` dashboard without a rebuild: edit → `/pa reload` → reopen (P). Or iterate without
+the game at all: `./gradlew dashboardPreview` opens the real dashboard in a bare GLFW window
+reading the same `run/config/peekaddons` files — press **R** there to re-read this file live
+(**+/-** changes the preview scale, **Esc** quits). Both maps are optional and partial — a missing
+key keeps the built-in dark default, and deleting an entry restores it on the next reload. The
+bundled default lists every supported key with its stock value.
 
 | Map | Values |
 |---|---|
