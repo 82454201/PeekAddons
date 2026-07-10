@@ -98,9 +98,9 @@ class DashboardView(private val requestClose: () -> Unit) {
         }
         items.add(CycleItem("Waypoint color", { cfg.color.label() }, { cfg.color.argb() }, { cfg.color = cfg.color.next() }))
 
-        // Per-class boss-room mechanics: each class gets a switch for every mechanic its own JSON uses
-        // (any element nested under a "mechanics" group), in enum order for a stable list.
-        val mechanics = RouteData.mechanics(classTab)
+        // Per-class routes: a switch for every route routes.json assigns to this class (plus any
+        // ungoverned mechanic its own JSON still tags), in enum order for a stable list.
+        val mechanics = RouteData.dashboardRoutes(classTab)
         if (mechanics.isNotEmpty()) {
             items.add(HeaderItem("Routes"))
             for (mechanic in mechanics) {

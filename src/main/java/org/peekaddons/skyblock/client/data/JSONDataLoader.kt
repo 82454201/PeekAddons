@@ -66,6 +66,8 @@ object JSONDataLoader {
 
     private const val THEME_FILE = "theme.json"
 
+    private const val ROUTES_FILE = "routes.json"
+
     private var seededThisReload = 0
 
     /** Seeds (first run) and loads every class file. Call once at startup. */
@@ -81,6 +83,8 @@ object JSONDataLoader {
         partyChat = load(PARTYCHAT_FILE, PartyChatCallouts::class.java) { PartyChatCallouts() }
         // Dashboard skin: colors + layout metrics, applied onto the built-in defaults.
         Theme.apply(load(THEME_FILE, ThemeData::class.java) { ThemeData() })
+        // Route assignments: which classes run each route, and in which boss phases it shows.
+        RouteData.compileRoutes(load(ROUTES_FILE, RoutesData::class.java) { RoutesData() })
         val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
         for ((cls, file) in FILES) {
             loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
@@ -107,6 +111,7 @@ object JSONDataLoader {
         files.add(GUIDE_FILE)
         files.add(PARTYCHAT_FILE)
         files.add(THEME_FILE)
+        files.add(ROUTES_FILE)
         var copied = 0
         for (fileName in files) {
             if (forceReseed(fileName)) copied++

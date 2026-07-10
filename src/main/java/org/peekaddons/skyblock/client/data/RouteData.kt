@@ -131,6 +131,77 @@ object RouteData {
     fun mechanics(dungeonClass: DungeonClass): Set<DungeonMechanic> =
         classes[dungeonClass]?.mechanics ?: emptySet()
 
+    // --- route assignments (routes.json) ----------------------------------------------------------
+
+    /** One `routes.json` entry, compiled: the classes that run the route and the phases it shows in. */
+    class RouteAssignment internal constructor(
+        @JvmField val classes: Set<DungeonClass>,
+        @JvmField val phases: Set<DungeonPhase>,
+    )
+
+    @Volatile
+    private var routeAssignments: Map<DungeonMechanic, RouteAssignment> = emptyMap()
+
+    /** Compiles `routes.json` (called by [JSONDataLoader] on init/reload). Unknown names warn + drop. */
+    @JvmStatic
+    fun compileRoutes(data: RoutesData) {
+        val compiled = EnumMap<DungeonMechanic, RouteAssignment>(DungeonMechanic::class.java)
+        for ((key, def) in data) {
+            val mechanic = DungeonMechanic.fromKey(key)
+            if (mechanic == null) {
+                LOGGER.warn("routes.json: unknown route key '{}'", key)
+                continue
+            }
+            val routeClasses = EnumSet.noneOf(DungeonClass::class.java)
+            for (name in def.classes) {
+                val cls = DungeonClass.fromText(name)
+                if (cls.isKnown()) routeClasses.add(cls)
+                else LOGGER.warn("routes.json: unknown class '{}' in route '{}'", name, key)
+            }
+            val routePhases = EnumSet.noneOf(DungeonPhase::class.java)
+            for (name in def.bosses) {
+                val phase = DungeonPhase.fromBossName(name)
+                if (phase != DungeonPhase.NONE) routePhases.add(phase)
+                else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, key)
+            }
+            compiled[mechanic] = RouteAssignment(routeClasses, routePhases)
+        }
+        routeAssignments = compiled
+    }
+
+    /**
+     * Whether the route governing `mechanic` shows for `dungeonClass` in `phase`. A mechanic without a
+     * `routes.json` entry is ungoverned and stays active wherever its elements are placed.
+     */
+    @JvmStatic
+    fun routeActive(mechanic: DungeonMechanic, dungeonClass: DungeonClass, phase: DungeonPhase): Boolean {
+        val route = routeAssignments[mechanic] ?: return true
+        return dungeonClass in route.classes && phase in route.phases
+    }
+
+    /** Whether the route governing `mechanic` is assigned to `dungeonClass` at all (any phase). */
+    @JvmStatic
+    fun routeAssigned(mechanic: DungeonMechanic, dungeonClass: DungeonClass): Boolean {
+        val route = routeAssignments[mechanic] ?: return true
+        return dungeonClass in route.classes
+    }
+
+    /**
+     * The dashboard "Routes" toggle roster for a class: every route `routes.json` assigns to it, plus any
+     * ungoverned mechanic the class's own data still tags (so its toggle stays reachable).
+     */
+    @JvmStatic
+    fun dashboardRoutes(dungeonClass: DungeonClass): Set<DungeonMechanic> {
+        val out = EnumSet.noneOf(DungeonMechanic::class.java)
+        for ((mechanic, route) in routeAssignments) {
+            if (dungeonClass in route.classes) out.add(mechanic)
+        }
+        for (mechanic in mechanics(dungeonClass)) {
+            if (mechanic !in routeAssignments) out.add(mechanic)
+        }
+        return out
+    }
+
     // --- compilation (once per load/reload) --------------------------------------------------------
 
     /** Replaces the compiled data from freshly loaded POJOs. Called by [JSONDataLoader] on init/reload. */

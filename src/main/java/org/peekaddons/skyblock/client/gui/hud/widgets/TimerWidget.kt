@@ -2,6 +2,7 @@ package org.peekaddons.skyblock.client.gui.hud.widgets
 
 import org.peekaddons.skyblock.client.SkyblockClient
 import org.peekaddons.skyblock.client.config.PeekConfig
+import org.peekaddons.skyblock.client.data.RouteData
 import org.peekaddons.skyblock.client.dungeon.DungeonMechanic
 import org.peekaddons.skyblock.client.dungeon.TickTimers
 
@@ -17,9 +18,10 @@ class TimerWidget : TickTimerWidget("early_enter_2", "EE2", 0.5f, 0.06f, "EARLY 
         // Dev test countdown takes precedence and ignores dungeon state / the toggle.
         val now = System.currentTimeMillis()
         if (now < testEndMs) return ((testEndMs - now) / MS_PER_TICK).toInt()
-        // Live: only when the local class has Early Enter 2 enabled.
-        val dungeon = SkyblockClient.dungeon()
-        if (!PeekConfig.get().forClass(dungeon.localClass()).mechanicEnabled(DungeonMechanic.EARLY_ENTER_2)) {
+        // Live: only when routes.json assigns Early Enter 2 to the local class and its toggle is on.
+        val localClass = SkyblockClient.dungeon().localClass()
+        if (!RouteData.routeAssigned(DungeonMechanic.EARLY_ENTER_2, localClass)) return -1
+        if (!PeekConfig.get().forClass(localClass).mechanicEnabled(DungeonMechanic.EARLY_ENTER_2)) {
             return -1
         }
         return TickTimers.ee2()

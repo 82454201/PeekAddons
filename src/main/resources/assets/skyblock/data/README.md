@@ -2,8 +2,8 @@
 
 This folder holds the editable F7/M7 boss data. There is **one file per class** —
 `archer.json`, `berserker.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
-`guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), and
-`theme.json` (dashboard appearance).
+`guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), `routes.json`
+(which classes run each route, and where), and `theme.json` (dashboard appearance).
 
 On first launch each file is copied to `config/peekaddons/<name>.json`; **that copy is what the game
 reads and what you edit**. Re-read your edits live with `/pa reload` (or `/pa dev fullreload` to
@@ -250,6 +250,27 @@ Referenced from a class file:
 elements tagged with a [mechanic](#mechanics).)
 
 ---
+
+## `routes.json` (route assignments)
+
+Declares each route — keyed by its [mechanic](#mechanics) token (`"earlyEnter2"`, `"ee2"`, …) —
+and **who runs it, where**: `classes` lists the dungeon classes assigned to the route, `bosses`
+the boss phases it shows in (both accept multiple entries; `"GOLDOR"` and `"BOSS_GOLDOR"` both
+parse).
+
+```jsonc
+{
+  "earlyEnter2": { "classes": ["Archer", "Mage"], "bosses": ["GOLDOR"] },
+  "coring":      { "classes": ["Mage"],           "bosses": ["GOLDOR"] }
+}
+```
+
+Effects: elements tagged with the route's mechanic draw only for the listed classes in the listed
+phases (on top of the section gate and the per-class dashboard toggle); the dashboard's **Routes**
+section shows a toggle for exactly the routes assigned to that class; the EE2 countdown widget only
+shows for assigned classes. A mechanic with **no** entry here is ungoverned — its tagged elements
+show wherever they're placed, as before. Unknown route keys/classes/bosses warn in the log and are
+dropped.
 
 ## `guide.json` (Guide-widget text)
 

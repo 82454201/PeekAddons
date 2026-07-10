@@ -1,0 +1,5 @@
+{
+  "earlyEnter2": { "classes": ["Archer", "Mage"], "bosses": ["GOLDOR"] },
+  "earlyEnter3": { "classes": [], "bosses": ["GOLDOR"] },
+  "coring": { "classes": ["Mage"], "bosses": ["GOLDOR"] }
+}

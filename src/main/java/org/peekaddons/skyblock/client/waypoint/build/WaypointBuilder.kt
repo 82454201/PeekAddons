@@ -41,7 +41,7 @@ object WaypointBuilder {
         val color = ARGB.opaque(config.color.argb())
         val waypoints = ArrayList<Waypoint>(routes.spots.size)
         for (spot in routes.spots) {
-            if (!elementVisible(spot, config, sections)) continue
+            if (!elementVisible(spot, config, sections, dungeonClass, phase)) continue
             if (spot.visibleAt(elapsedSec)) {
                 waypoints.add(spot.toWaypoint(color))
             }
@@ -58,7 +58,7 @@ object WaypointBuilder {
         val color = ARGB.opaque(config.color.argb())
         val ribbons = ArrayList<PathRibbon>(routes.paths.size)
         for (path in routes.paths) {
-            if (elementVisible(path, config, sections)) {
+            if (elementVisible(path, config, sections, dungeonClass, phase)) {
                 ribbons.add(PathRibbon(path.points, color))
             }
         }
@@ -85,14 +85,18 @@ object WaypointBuilder {
 
     /**
      * The shared visibility gate for a compiled element (spot, path, db-block group, label): hidden while its
-     * Goldor section is not current, or when tagged with a mechanic the gating class isn't running.
-     * `sections == null` ignores the section gate; `config == null` (the `/pa dev` preview) the mechanic gate.
+     * Goldor section is not current, when its mechanic's route (`routes.json`) isn't assigned to this class
+     * in this phase, or when the class has the route toggled off in the dashboard. `sections == null` ignores
+     * the section gate; `config == null` (the `/pa dev` preview) bypasses the route + toggle gates.
      */
     @JvmStatic
-    fun elementVisible(element: RouteData.Gated, config: ClassConfig?, sections: GoldorSections?): Boolean {
+    fun elementVisible(element: RouteData.Gated, config: ClassConfig?, sections: GoldorSections?,
+                       dungeonClass: DungeonClass, phase: DungeonPhase): Boolean {
         if (sections != null && !sections.isVisible(element.sectionOrder)) return false
         val mechanic = element.mechanic ?: return true
-        return config == null || config.mechanicEnabled(mechanic)
+        if (config == null) return true
+        if (!RouteData.routeActive(mechanic, dungeonClass, phase)) return false
+        return config.mechanicEnabled(mechanic)
     }
 
     /**
