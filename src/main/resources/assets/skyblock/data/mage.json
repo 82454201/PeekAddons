@@ -3,29 +3,67 @@
     "BOSS_GOLDOR": {
       "sections": {
         "0": {
-          "labels": [ { "text": "CORE", "pos": [58, 122, 122] } ]
+          "labels": [
+            {
+              "text": "CORE",
+              "pos": [
+                58,
+                122,
+                122
+              ]
+            }
+          ]
         },
         "1": {
           "spots": [
-            { "label": "Terminal 4", "pos": [90, 122, 101], "tracer": true },
-            { "label": "Terminal 3", "pos": [90, 112, 92], "tracer": true }
-          ],
-          "mechanics": {
-            "earlyEnter2": {
-              "spots": [
-                { "label": "Early Enter 2", "pos": [95, 121, 121], "untilSec": 10, "tracer": false }
+            {
+              "label": "Terminal 4",
+              "pos": [
+                90,
+                122,
+                101
               ],
-              "dbBlocks": [
-                { "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": true }
-              ]
+              "tracer": true
+            },
+            {
+              "label": "Terminal 3",
+              "pos": [
+                90,
+                112,
+                92
+              ],
+              "tracer": true
             }
-          }
+          ]
         },
         "2": {
-          "spots": [ { "label": "Terminal 2", "pos": [59, 120, 124], "tracer": true } ],
+          "spots": [
+            {
+              "label": "Terminal 2",
+              "pos": [
+                59,
+                120,
+                124
+              ],
+              "tracer": true
+            }
+          ],
           "mechanics": {
             "coring": {
-              "dbBlocks": [ { "from": [58, 120, 122], "to": [58, 121, 117] } ]
+              "dbBlocks": [
+                {
+                  "from": [
+                    58,
+                    120,
+                    122
+                  ],
+                  "to": [
+                    58,
+                    121,
+                    117
+                  ]
+                }
+              ]
             }
           }
         }
@@ -33,19 +71,77 @@
     },
     "BOSS_MAXOR": {
       "spots": [
-        { "label": "Left lava pool", "pos": [86, 220, 31], "tracer": true, "icon": "JUMP_BOOST" },
-        { "label": "Left Bonzo jump", "pos": [87, 243, 30], "tracer": true, "icon": "BLAZE_ROD",
-          "trigger": { "guide": "bonzoJump" } },
-        { "label": "Left crystal", "pos": [82, 238, 51], "tracer": true },
-        { "label": "Left podium", "pos": [94, 224, 41], "tracer": true }
+        {
+          "label": "Left lava pool",
+          "pos": [
+            86,
+            220,
+            31
+          ],
+          "tracer": true,
+          "icon": "JUMP_BOOST"
+        },
+        {
+          "label": "Left Bonzo jump",
+          "pos": [
+            87,
+            243,
+            30
+          ],
+          "tracer": true,
+          "icon": "BLAZE_ROD",
+          "trigger": {
+            "guide": "bonzoJump"
+          }
+        },
+        {
+          "label": "Left crystal",
+          "pos": [
+            82,
+            238,
+            51
+          ],
+          "tracer": true
+        },
+        {
+          "label": "Left podium",
+          "pos": [
+            94,
+            224,
+            41
+          ],
+          "tracer": true
+        }
       ],
       "paths": [
-        { "points": [[87, 243, 30], [82, 238, 51]] }
+        {
+          "points": [
+            [
+              87,
+              243,
+              30
+            ],
+            [
+              82,
+              238,
+              51
+            ]
+          ]
+        }
       ],
       "callouts": [
-        { "guide":"getLeftCrystal", "atSec": 0 },
-        { "guide":"placeLeftPodium", "atSec": 12 },
-        { "guide":"dpsMaxorBeam", "atSec": 20 }
+        {
+          "guide": "getLeftCrystal",
+          "atSec": 0
+        },
+        {
+          "guide": "placeLeftPodium",
+          "atSec": 12
+        },
+        {
+          "guide": "dpsMaxorBeam",
+          "atSec": 20
+        }
       ]
     }
   }

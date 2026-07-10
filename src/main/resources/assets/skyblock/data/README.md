@@ -256,21 +256,34 @@ elements tagged with a [mechanic](#mechanics).)
 Declares each route — keyed by its [mechanic](#mechanics) token (`"earlyEnter2"`, `"ee2"`, …) —
 and **who runs it, where**: `classes` lists the dungeon classes assigned to the route, `bosses`
 the boss phases it shows in (both accept multiple entries; `"GOLDOR"` and `"BOSS_GOLDOR"` both
-parse).
+parse). A route may also carry its **own elements**, written directly in the route object with the
+same shape as a phase body (`spots`/`paths`/`dbBlocks`/`labels`, flat or nested in `sections`) —
+they are defined once and drawn for every assigned class in every assigned phase, so shared routes
+aren't duplicated across class files:
 
 ```jsonc
 {
-  "earlyEnter2": { "classes": ["Archer", "Mage"], "bosses": ["GOLDOR"] },
-  "coring":      { "classes": ["Mage"],           "bosses": ["GOLDOR"] }
+  "earlyEnter2": {
+    "classes": ["Archer", "Mage"],
+    "bosses": ["GOLDOR"],
+    "sections": {
+      "1": {
+        "spots":    [ { "label": "Early Enter 2", "pos": [95,121,121], "untilSec": 10 } ],
+        "dbBlocks": [ { "from": [95,121,122], "to": [95,122,124], "followsCountdown": true } ]
+      }
+    }
+  },
+  "coring": { "classes": ["Mage"], "bosses": ["GOLDOR"] }
 }
 ```
 
-Effects: elements tagged with the route's mechanic draw only for the listed classes in the listed
-phases (on top of the section gate and the per-class dashboard toggle); the dashboard's **Routes**
-section shows a toggle for exactly the routes assigned to that class; the EE2 countdown widget only
-shows for assigned classes. A mechanic with **no** entry here is ungoverned — its tagged elements
-show wherever they're placed, as before. Unknown route keys/classes/bosses warn in the log and are
-dropped.
+Effects: route elements (and any class-file element still tagged with the route's mechanic) draw
+only for the listed classes in the listed phases, on top of the section gate and the per-class
+dashboard toggle; the dashboard's **Routes** section shows a toggle for exactly the routes assigned
+to that class; the EE2 countdown widget only shows for assigned classes. A mechanic with **no**
+entry here is ungoverned — its tagged elements show wherever they're placed. Unknown route
+keys/classes/bosses warn in the log and are dropped; route `callouts` are ignored (timed callouts
+stay per class file).
 
 ## `guide.json` (Guide-widget text)
 

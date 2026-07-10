@@ -44,6 +44,7 @@ object JSONDataLoader {
     private val GSON: Gson = GsonBuilder()
         .registerTypeAdapter(JSONData.ClassData::class.java, ClassDataDeserializer())
         .registerTypeAdapter(JSONData.PhaseData::class.java, PhaseDataDeserializer())
+        .registerTypeAdapter(RoutesData.RouteDef::class.java, RouteDefDeserializer())
         .create()
 
     // Lazy so loading this class never touches the Fabric loader (headless dashboard preview).
@@ -299,6 +300,26 @@ object JSONDataLoader {
             result.dbBlocks = if (json.has("dbBlocks")) specific.dbBlocks else base.dbBlocks
             result.labels = if (json.has("labels")) specific.labels else base.labels
             return result
+        }
+    }
+
+    /**
+     * Deserializes a `routes.json` route: the `classes`/`bosses` string lists, plus the route's own placed
+     * elements read from the same object by the [PhaseDataDeserializer] (which ignores the two list keys).
+     */
+    private class RouteDefDeserializer : JsonDeserializer<RoutesData.RouteDef> {
+        override fun deserialize(json: JsonElement, type: Type, context: JsonDeserializationContext): RoutesData.RouteDef {
+            val def = RoutesData.RouteDef()
+            if (!json.isJsonObject) return def
+            val obj = json.asJsonObject
+            def.classes = context.deserialize(obj.get("classes"), STRINGS) ?: emptyList()
+            def.bosses = context.deserialize(obj.get("bosses"), STRINGS) ?: emptyList()
+            def.elements = context.deserialize(json, JSONData.PhaseData::class.java)
+            return def
+        }
+
+        companion object {
+            private val STRINGS: Type = object : TypeToken<List<String>>() {}.type
         }
     }
 

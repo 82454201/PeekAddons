@@ -2,42 +2,99 @@
   "phases": {
     "BOSS_MAXOR,BOSS_STORM": {
       "spots": [
-        { "label": "SSC", "pos": [[109, 120, 93],[108,120,94]], "tracer": true, "trigger": { "guide": "ssc", "partyChat": "atSSC" }
+        {
+          "label": "SSC",
+          "pos": [
+            [
+              109,
+              120,
+              93
+            ],
+            [
+              108,
+              120,
+              94
+            ]
+          ],
+          "tracer": true,
+          "trigger": {
+            "guide": "ssc",
+            "partyChat": "atSSC"
+          }
         }
       ]
     },
     "BOSS_MAXOR": {
       "callouts": [
-        { "guide":"preFireMaxor", "atSec": 0 },
-        { "guide":"holdSafeSpot", "atSec": 18 }
+        {
+          "guide": "preFireMaxor",
+          "atSec": 0
+        },
+        {
+          "guide": "holdSafeSpot",
+          "atSec": 18
+        }
       ]
     },
     "BOSS_GOLDOR": {
       "sections": {
         "0": {
           "spots": [
-            { "label": "Right lever", "pos": [94, 124, 113], "tracer": true },
-            { "label": "Left lever", "pos": [106, 124, 113], "tracer": true },
-            { "label": "Bottom lever", "pos": [27, 124, 127], "tracer": true }
+            {
+              "label": "Right lever",
+              "pos": [
+                94,
+                124,
+                113
+              ],
+              "tracer": true
+            },
+            {
+              "label": "Left lever",
+              "pos": [
+                106,
+                124,
+                113
+              ],
+              "tracer": true
+            },
+            {
+              "label": "Bottom lever",
+              "pos": [
+                27,
+                124,
+                127
+              ],
+              "tracer": true
+            }
           ]
         },
-        "1": {
-          "mechanics": {
-            "earlyEnter2": {
-              "spots": [
-                { "label": "Early Enter 2", "pos": [95, 121, 121], "untilSec": 10, "tracer": false }
-              ],
-              "dbBlocks": [
-                { "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": true }
-              ]
-            }
-          }
-        },
+        "1": {},
         "2": {
-          "spots": [ { "label": "Terminal 4", "pos": [39, 109, 140], "tracer": true } ]
+          "spots": [
+            {
+              "label": "Terminal 4",
+              "pos": [
+                39,
+                109,
+                140
+              ],
+              "tracer": true
+            }
+          ]
         },
         "4": {
-          "spots": [ { "label": "Terminal 2", "pos": [44, 121, 30], "tracer": true } ]
+          "spots": [
+            {
+              "label": "Terminal 2",
+              "pos": [
+                44,
+                121,
+                30
+              ],
+              "tracer": true
+            }
+          ]
         }
       }
     }

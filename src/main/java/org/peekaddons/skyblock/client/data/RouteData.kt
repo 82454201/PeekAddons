@@ -111,7 +111,7 @@ object RouteData {
 
     /** One class's compiled routes, plus every mechanic its file references (for the dashboard toggles). */
     class ClassRoutes internal constructor(
-        @JvmField val phases: Map<DungeonPhase, PhaseRoutes>,
+        @JvmField val phases: MutableMap<DungeonPhase, PhaseRoutes>,
         @JvmField val mechanics: Set<DungeonMechanic>,
     )
 
@@ -139,13 +139,19 @@ object RouteData {
         @JvmField val phases: Set<DungeonPhase>,
     )
 
-    @Volatile
-    private var routeAssignments: Map<DungeonMechanic, RouteAssignment> = emptyMap()
+    /** A compiled route: its assignment plus its own shared elements (stamped with the route's mechanic). */
+    private class CompiledRoute(val assignment: RouteAssignment, val elements: PhaseRoutes)
 
-    /** Compiles `routes.json` (called by [JSONDataLoader] on init/reload). Unknown names warn + drop. */
+    @Volatile
+    private var routeDefs: Map<DungeonMechanic, CompiledRoute> = emptyMap()
+
+    /**
+     * Compiles `routes.json` — assignments AND each route's own elements. Called by [JSONDataLoader] on
+     * init/reload, before [compile] (which overlays the elements). Unknown names warn + drop.
+     */
     @JvmStatic
     fun compileRoutes(data: RoutesData) {
-        val compiled = EnumMap<DungeonMechanic, RouteAssignment>(DungeonMechanic::class.java)
+        val compiled = EnumMap<DungeonMechanic, CompiledRoute>(DungeonMechanic::class.java)
         for ((key, def) in data) {
             val mechanic = DungeonMechanic.fromKey(key)
             if (mechanic == null) {
@@ -164,9 +170,22 @@ object RouteData {
                 if (phase != DungeonPhase.NONE) routePhases.add(phase)
                 else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, key)
             }
-            compiled[mechanic] = RouteAssignment(routeClasses, routePhases)
+            // Whatever the elements were tagged with, a route's own elements carry the route's mechanic.
+            stampMechanic(def.elements, mechanic)
+            compiled[mechanic] = CompiledRoute(
+                RouteAssignment(routeClasses, routePhases),
+                compilePhase(def.elements, EnumSet.noneOf(DungeonMechanic::class.java)),
+            )
         }
-        routeAssignments = compiled
+        routeDefs = compiled
+    }
+
+    private fun stampMechanic(elements: JSONData.PhaseData, mechanic: DungeonMechanic) {
+        val key = mechanic.jsonKey()
+        for (e in elements.spots) e.mechanic = key
+        for (e in elements.paths) e.mechanic = key
+        for (e in elements.dbBlocks) e.mechanic = key
+        for (e in elements.labels) e.mechanic = key
     }
 
     /**
@@ -175,14 +194,14 @@ object RouteData {
      */
     @JvmStatic
     fun routeActive(mechanic: DungeonMechanic, dungeonClass: DungeonClass, phase: DungeonPhase): Boolean {
-        val route = routeAssignments[mechanic] ?: return true
+        val route = routeDefs[mechanic]?.assignment ?: return true
         return dungeonClass in route.classes && phase in route.phases
     }
 
     /** Whether the route governing `mechanic` is assigned to `dungeonClass` at all (any phase). */
     @JvmStatic
     fun routeAssigned(mechanic: DungeonMechanic, dungeonClass: DungeonClass): Boolean {
-        val route = routeAssignments[mechanic] ?: return true
+        val route = routeDefs[mechanic]?.assignment ?: return true
         return dungeonClass in route.classes
     }
 
@@ -193,41 +212,77 @@ object RouteData {
     @JvmStatic
     fun dashboardRoutes(dungeonClass: DungeonClass): Set<DungeonMechanic> {
         val out = EnumSet.noneOf(DungeonMechanic::class.java)
-        for ((mechanic, route) in routeAssignments) {
-            if (dungeonClass in route.classes) out.add(mechanic)
+        for ((mechanic, route) in routeDefs) {
+            if (dungeonClass in route.assignment.classes) out.add(mechanic)
         }
         for (mechanic in mechanics(dungeonClass)) {
-            if (mechanic !in routeAssignments) out.add(mechanic)
+            if (mechanic !in routeDefs) out.add(mechanic)
         }
         return out
     }
 
     // --- compilation (once per load/reload) --------------------------------------------------------
 
-    /** Replaces the compiled data from freshly loaded POJOs. Called by [JSONDataLoader] on init/reload. */
+    /**
+     * Replaces the compiled data from freshly loaded POJOs, then overlays each `routes.json` route's shared
+     * elements onto every class × phase it is assigned to. Called by [JSONDataLoader] on init/reload, AFTER
+     * [compileRoutes].
+     */
     @JvmStatic
     fun compile(loaded: Map<DungeonClass, JSONData.ClassData>) {
         val compiled = EnumMap<DungeonClass, ClassRoutes>(DungeonClass::class.java)
         for ((dungeonClass, classData) in loaded) {
             compiled[dungeonClass] = compileClass(classData)
         }
+        overlayRouteElements(compiled)
         classes = compiled
+    }
+
+    /** Appends each route's shared elements to every assigned class × phase (route callouts are ignored). */
+    private fun overlayRouteElements(compiled: EnumMap<DungeonClass, ClassRoutes>) {
+        for (route in routeDefs.values) {
+            val el = route.elements
+            if (el.spots.isEmpty() && el.paths.isEmpty() && el.dbBlocks.isEmpty() && el.labels.isEmpty()) continue
+            for (dungeonClass in route.assignment.classes) {
+                val classRoutes = compiled.getOrPut(dungeonClass) {
+                    ClassRoutes(EnumMap(DungeonPhase::class.java), EnumSet.noneOf(DungeonMechanic::class.java))
+                }
+                for (phase in route.assignment.phases) {
+                    val existing = classRoutes.phases[phase]
+                    classRoutes.phases[phase] = if (existing == null) {
+                        PhaseRoutes(el.spots, el.paths, emptyList(), el.dbBlocks, el.labels)
+                    } else {
+                        PhaseRoutes(
+                            existing.spots + el.spots,
+                            existing.paths + el.paths,
+                            existing.callouts,
+                            existing.dbBlocks + el.dbBlocks,
+                            existing.labels + el.labels,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun compileClass(data: JSONData.ClassData): ClassRoutes {
         val phases = EnumMap<DungeonPhase, PhaseRoutes>(DungeonPhase::class.java)
         val mechanics = EnumSet.noneOf(DungeonMechanic::class.java)
         for ((phase, phaseData) in data.phases) {
-            phases[phase] = PhaseRoutes(
-                phaseData.spots.mapNotNull { compileSpot(it, mechanics) },
-                phaseData.paths.mapNotNull { compilePath(it, mechanics) },
-                phaseData.callouts.mapNotNull(::compileCallout),
-                phaseData.dbBlocks.mapNotNull { compileDbBlocks(it, mechanics) },
-                phaseData.labels.mapNotNull { compileLabel(it, mechanics) },
-            )
+            phases[phase] = compilePhase(phaseData, mechanics)
         }
         return ClassRoutes(phases, mechanics)
     }
+
+    /** Compiles one phase-shaped element body (also the shape of a route's own elements). */
+    private fun compilePhase(phaseData: JSONData.PhaseData, mechanics: MutableSet<DungeonMechanic>): PhaseRoutes =
+        PhaseRoutes(
+            phaseData.spots.mapNotNull { compileSpot(it, mechanics) },
+            phaseData.paths.mapNotNull { compilePath(it, mechanics) },
+            phaseData.callouts.mapNotNull(::compileCallout),
+            phaseData.dbBlocks.mapNotNull { compileDbBlocks(it, mechanics) },
+            phaseData.labels.mapNotNull { compileLabel(it, mechanics) },
+        )
 
     private fun compileSpot(spot: JSONData.SpotData, used: MutableSet<DungeonMechanic>): Spot? {
         val pos = spot.pos
