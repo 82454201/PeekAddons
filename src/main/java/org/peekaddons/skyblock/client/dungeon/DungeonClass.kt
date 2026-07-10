@@ -2,9 +2,13 @@ package org.peekaddons.skyblock.client.dungeon
 
 import java.util.Locale
 
-enum class DungeonClass(private val display: String) {
+/**
+ * The five dungeon classes. [aliases] are extra lowercase tokens [fromText] accepts — Hypixel's tab list
+ * shows the class as "Berserk", so that token must keep resolving even though we display "Berserker".
+ */
+enum class DungeonClass(private val display: String, private vararg val aliases: String) {
     ARCHER("Archer"),
-    BERSERK("Berserk"),
+    BERSERKER("Berserker", "berserk"),
     HEALER("Healer"),
     MAGE("Mage"),
     TANK("Tank"),
@@ -20,8 +24,10 @@ enum class DungeonClass(private val display: String) {
             if (text.isNullOrBlank()) return UNKNOWN
             val lower = text.lowercase(Locale.ROOT)
             for (dungeonClass in entries) {
-                if (dungeonClass != UNKNOWN && lower.contains(dungeonClass.display.lowercase(Locale.ROOT))) {
-                    return dungeonClass
+                if (dungeonClass == UNKNOWN) continue
+                if (lower.contains(dungeonClass.display.lowercase(Locale.ROOT))) return dungeonClass
+                for (alias in dungeonClass.aliases) {
+                    if (lower.contains(alias)) return dungeonClass
                 }
             }
             return UNKNOWN

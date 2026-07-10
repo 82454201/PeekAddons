@@ -153,7 +153,7 @@ object Commands {
         val resolved = DungeonClass.fromText(className)
         if (!resolved.isKnown()) {
             context.source.sendError(
-                Component.literal("Unknown class '$className'. Try: Archer, Berserk, Healer, Mage, Tank."),
+                Component.literal("Unknown class '$className'. Try: Archer, Berserker, Healer, Mage, Tank."),
             )
             return 0
         }

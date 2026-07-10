@@ -1,7 +1,7 @@
 # F7 waypoint data — file & object reference
 
 This folder holds the editable F7/M7 boss data. There is **one file per class** —
-`archer.json`, `berserk.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
+`archer.json`, `berserker.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
 `guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), and
 `theme.json` (dashboard appearance).
 
@@ -290,7 +290,8 @@ Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topb
 `closeHover`, `treeLine`, `watermark`.
 
 Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
-`headerHeight`, `calloutLabelWidth`, `treeIndent`, `fontSize`, `watermarkSize`.
+`headerHeight`, `calloutLabelWidth`, `treeIndent`, `cornerRadius` (0 = sharp), `fontSize`,
+`watermarkSize`.
 
 ```jsonc
 { "colors": { "accent": "#B36AE2" }, "layout": { "panelWidth": 420 } }

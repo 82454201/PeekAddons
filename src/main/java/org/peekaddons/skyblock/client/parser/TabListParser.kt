@@ -20,7 +20,7 @@ object TabListParser {
 
     /** Captures the `(Class Level)` suffix, e.g. `(Healer V)` or `(Tank XXXIV)`. */
     private val CLASS_PATTERN = Pattern.compile(
-        "\\((Archer|Berserk|Healer|Mage|Tank)\\s+([IVXLCDM]+|\\d+)\\)",
+        "\\((Archer|Berserk(?:er)?|Healer|Mage|Tank)\\s+([IVXLCDM]+|\\d+)\\)",
         Pattern.CASE_INSENSITIVE,
     )
 

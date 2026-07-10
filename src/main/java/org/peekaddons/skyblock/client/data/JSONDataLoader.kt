@@ -52,7 +52,7 @@ object JSONDataLoader {
     /** The per-class data files (filename = lowercased class name). */
     private val FILES: Map<DungeonClass, String> = mapOf(
         DungeonClass.ARCHER to "archer.json",
-        DungeonClass.BERSERK to "berserk.json",
+        DungeonClass.BERSERKER to "berserker.json",
         DungeonClass.HEALER to "healer.json",
         DungeonClass.MAGE to "mage.json",
         DungeonClass.TANK to "tank.json",

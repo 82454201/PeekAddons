@@ -67,6 +67,9 @@ object Theme {
     /** How far tree-child rows are inset from their parent row's left edge. */
     @JvmField var TREE_INDENT = 0
 
+    /** Corner radius of every panel/control rectangle; 0 = fully sharp edges. */
+    @JvmField var CORNER_RADIUS = 0f
+
     @JvmField var FONT = 0f
 
     /** Font size of the class-name background text. */
@@ -107,6 +110,7 @@ object Theme {
         HEADER_H = 16
         CALLOUT_LABEL_W = 110
         TREE_INDENT = 14
+        CORNER_RADIUS = 0f
         FONT = 9f
         WATERMARK_SIZE = 26f
     }
@@ -155,6 +159,7 @@ object Theme {
                 "headerHeight" -> HEADER_H = value.toInt()
                 "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
                 "treeIndent" -> TREE_INDENT = value.toInt()
+                "cornerRadius" -> CORNER_RADIUS = value
                 "fontSize" -> FONT = value
                 "watermarkSize" -> WATERMARK_SIZE = value
                 else -> LOGGER.warn("theme.json: unknown layout key '{}'", key)

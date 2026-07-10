@@ -91,7 +91,7 @@ class PeekConfig {
 
         private fun defaultColor(dungeonClass: DungeonClass): WaypointColor = when (dungeonClass) {
             DungeonClass.ARCHER -> WaypointColor.GREEN
-            DungeonClass.BERSERK -> WaypointColor.RED
+            DungeonClass.BERSERKER -> WaypointColor.RED
             DungeonClass.HEALER -> WaypointColor.YELLOW
             DungeonClass.MAGE -> WaypointColor.AQUA
             DungeonClass.TANK -> WaypointColor.PURPLE

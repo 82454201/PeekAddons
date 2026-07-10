@@ -218,19 +218,16 @@ class DashboardView(private val requestClose: () -> Unit) {
     private fun ntext(s: String, x: Number, y: Number, size: Float, argb: Int) =
         NVGRenderer.text(s, x.toFloat(), y.toFloat(), size, argb)
 
-    private fun ncircle(x: Number, y: Number, radius: Number, argb: Int) =
-        NVGRenderer.circle(x.toFloat(), y.toFloat(), radius.toFloat(), argb)
-
     // --- rendering (NanoVG; call between beginFrame/endFrame, GUI-scaled) ---
 
     fun draw() {
         nrect(0, 0, width, height, Theme.SCREEN_DIM)
-        nrect(left, top, Theme.PANEL_W, Theme.PANEL_H, Theme.WINDOW_BG, 6)
+        nrect(left, top, Theme.PANEL_W, Theme.PANEL_H, Theme.WINDOW_BG, Theme.CORNER_RADIUS)
         drawTitleBar()
         drawSidebar()
 
         val p = panel()
-        nrect(p.x, p.y, p.w, p.h, Theme.PANEL_BG, 5)
+        nrect(p.x, p.y, p.w, p.h, Theme.PANEL_BG, Theme.CORNER_RADIUS)
         drawTopbar()
         drawBody()
     }
@@ -241,7 +238,7 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     private fun drawTitleBar() {
         val bar = titleBar()
-        nrect(bar.x, bar.y, bar.w, bar.h, Theme.TITLE_BAR_BG, 6)
+        nrect(bar.x, bar.y, bar.w, bar.h, Theme.TITLE_BAR_BG, Theme.CORNER_RADIUS)
         ntext("PeekAddons", left + 10, top + 6, Theme.FONT, Theme.TEXT)
         val subX = left + 10 + NVGRenderer.textWidth("PeekAddons ", Theme.FONT) + 6
         ntext("F7 Dungeon Guide", subX, top + 6, Theme.FONT, Theme.TEXT_MUTED)
@@ -260,7 +257,7 @@ class DashboardView(private val requestClose: () -> Unit) {
             val r = categoryRect(i)
             val selected = categories[i] == category
             if (selected) {
-                nrect(r.x, r.y, r.w, r.h, Theme.ACCENT_DIM, 4)
+                nrect(r.x, r.y, r.w, r.h, Theme.ACCENT_DIM, Theme.CORNER_RADIUS)
                 nrect(r.x, r.y + 3, 2, r.h - 6, Theme.ACCENT)
             }
             textMid(categories[i].label, r.x + 10, r, if (selected) Theme.TEXT else Theme.TEXT_MUTED)
@@ -269,7 +266,7 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     private fun drawTopbar() {
         val t = panelTopbar()
-        nrect(t.x, t.y, t.w, t.h, Theme.TOPBAR_BG, 5)
+        nrect(t.x, t.y, t.w, t.h, Theme.TOPBAR_BG, Theme.CORNER_RADIUS)
 
         if (category != Category.CLASSES) {
             textMid(category.label, t.x + 12, t, Theme.TEXT)
@@ -346,12 +343,12 @@ class DashboardView(private val requestClose: () -> Unit) {
         ntext(name, b.right - w - 8, b.bottom - size - 6, size, Theme.WATERMARK)
     }
 
-    /** The shared pill-and-knob switch, drawn into `rect`. */
+    /** The shared square switch: track + sliding square knob, drawn into `rect`. */
     private fun drawToggleControl(rect: Rect, on: Boolean) {
-        nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, rect.h / 2f)
+        nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, Theme.CORNER_RADIUS)
         val knob = rect.h - 4
         val kx = if (on) rect.right - knob - 2 else rect.x + 2
-        ncircle(kx + knob / 2f, rect.y + 2 + knob / 2f, knob / 2f, Theme.TOGGLE_KNOB)
+        nrect(kx, rect.y + 2, knob, knob, Theme.TOGGLE_KNOB, Theme.CORNER_RADIUS)
     }
 
     private fun drawToggle(row: Rect, label: String, value: Boolean) {
@@ -366,7 +363,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         // Editable text field: shows the live buffer while focused, else the stored text.
         val field = calloutFieldRect(row)
         val editing = entry.label == editingCallout
-        nrect(field.x, field.y, field.w, field.h, if (editing) Theme.ROW_BG_HOVER else Theme.ROW_BG, 4)
+        nrect(field.x, field.y, field.w, field.h, if (editing) Theme.ROW_BG_HOVER else Theme.ROW_BG, Theme.CORNER_RADIUS)
         val value = if (editing) editBuffer else (entry.text ?: "")
         textMid("/pc", field.x + 6, field, Theme.TEXT_MUTED)
         val textX = field.x + 6 + NVGRenderer.textWidth("/pc ", Theme.FONT)
@@ -384,10 +381,10 @@ class DashboardView(private val requestClose: () -> Unit) {
         textMid(label, row.x, row, Theme.TEXT)
 
         val c = cycleControlRect(row)
-        nrect(c.x, c.y, c.w, c.h, Theme.ROW_BG, 4)
+        nrect(c.x, c.y, c.w, c.h, Theme.ROW_BG, Theme.CORNER_RADIUS)
         var textX = (c.x + 8).toFloat()
         if (swatch != 0) {
-            nrect(c.x + 6, c.y + (c.h - 8) / 2f, 8, 8, swatch, 2)
+            nrect(c.x + 6, c.y + (c.h - 8) / 2f, 8, 8, swatch, Theme.CORNER_RADIUS)
             textX = (c.x + 18).toFloat()
         }
         textMid(value, textX, c, Theme.TEXT)
@@ -402,9 +399,9 @@ class DashboardView(private val requestClose: () -> Unit) {
         val trackY = c.y + c.h / 2f
         val value = slider.get()
         val frac = clamp01((value - slider.min) / (slider.max - slider.min))
-        nrect(trackX, trackY - 1.5f, trackW, 3, Theme.TOGGLE_OFF, 1.5f)
-        nrect(trackX, trackY - 1.5f, trackW * frac, 3, Theme.ACCENT, 1.5f)
-        ncircle(trackX + trackW * frac, trackY, 4, Theme.TOGGLE_KNOB)
+        nrect(trackX, trackY - 1.5f, trackW, 3, Theme.TOGGLE_OFF, Theme.CORNER_RADIUS)
+        nrect(trackX, trackY - 1.5f, trackW * frac, 3, Theme.ACCENT, Theme.CORNER_RADIUS)
+        nrect(trackX + trackW * frac - 4, trackY - 4, 8, 8, Theme.TOGGLE_KNOB, Theme.CORNER_RADIUS)
         textMid(slider.fmt(value), trackX + trackW + 6, c, Theme.TEXT)
     }
 
@@ -559,7 +556,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         private const val SLIDER_VAL_W = 30
 
         private val CLASS_TABS = arrayOf(
-            DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK,
+            DungeonClass.ARCHER, DungeonClass.BERSERKER, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK,
         )
 
         /** The per-boss visibility toggles, in fight order. */

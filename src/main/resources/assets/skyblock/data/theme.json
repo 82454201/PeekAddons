@@ -30,6 +30,7 @@
     "calloutLabelWidth": 110,
     "treeIndent": 14,
     "fontSize": 9,
-    "watermarkSize": 26
+    "watermarkSize": 26,
+    "cornerRadius": 0
   }
 }
