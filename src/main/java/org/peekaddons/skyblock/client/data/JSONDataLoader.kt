@@ -202,12 +202,18 @@ object JSONDataLoader {
 
     /**
      * The default `/pc` text a trigger sends, or `null` — the trigger's `partyChat` key resolved via
-     * `partychat.json` (the key itself if unmapped). The per-spot dashboard override still applies on top.
+     * `partychat.json`. A key with no `partychat.json` entry is dropped (warned once per reload), so a
+     * callout exists only when the key is BOTH defined there AND referenced by a trigger. The per-spot
+     * dashboard override still applies on top.
      */
     @JvmStatic
     fun calloutText(data: JSONData.TriggerData?): String? {
         val key = data?.partyChat ?: return null
-        return partyChat.getOrDefault(key, key)
+        val text = partyChat[key]
+        if (text == null) {
+            LOGGER.warn("Trigger references partyChat key '{}' with no partychat.json entry; callout dropped", key)
+        }
+        return text
     }
 
     /** Builds a styled [Component] from a list of [JSONData.PartData] runs. */

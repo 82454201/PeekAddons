@@ -229,6 +229,11 @@ A flat map of **key → message text**. A spot's [`trigger`](#trigger-nested-in-
 `partyChat`, and the mod sends that text as `/pc <text>` to party chat when the player reaches the
 spot. Editing the message here changes it everywhere it's referenced.
 
+A callout only exists when the key is **both** defined here **and** referenced by a trigger: a
+trigger naming a key that has no entry here is dropped with a warning in the log (nothing is sent,
+and it does not appear in the dashboard's Callouts tab); an entry here that no trigger references
+is simply unused.
+
 ```jsonc
 {
   "atSSC": "@Healer I'm at Simon Says!"
