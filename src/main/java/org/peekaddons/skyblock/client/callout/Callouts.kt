@@ -1,6 +1,8 @@
 package org.peekaddons.skyblock.client.callout
 
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.RouteData
 
@@ -29,6 +31,14 @@ object Callouts {
         if (connection != null && minecraft.player != null) {
             connection.sendCommand("pc $text")
         }
+    }
+
+    /** Dev preview: echoes the would-be callout to the local chat only (nothing goes to the server). */
+    @JvmStatic
+    fun echoLocally(text: String) {
+        Minecraft.getInstance().player?.sendSystemMessage(
+            Component.literal("[dev] /pc $text").withStyle(ChatFormatting.GRAY),
+        )
     }
 
     /**

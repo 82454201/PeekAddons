@@ -172,11 +172,13 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             // add() dedupes a label shared by two entries so it fires once.
             if (stillInside.add(label) && !insideTriggerLabels.contains(label)) {
                 GuideWidget.show(trigger.message) // newly entered the box
-                // Auto party-chat callout, if the spot carries one and it's enabled. Skipped in /pa dev.
+                // Auto party-chat callout, if the spot carries one and it's enabled. The /pa dev preview
+                // has no party to talk to, so it echoes the would-be /pc locally instead of sending.
                 val callout = trigger.callout
                 val callouts = PeekConfig.get().callouts
-                if (!devPreview && callout != null && callouts.isEnabled(label)) {
-                    Callouts.send(callouts.textOr(label, callout)!!)
+                if (callout != null && callouts.isEnabled(label)) {
+                    val text = callouts.textOr(label, callout)!!
+                    if (devPreview) Callouts.echoLocally(text) else Callouts.send(text)
                 }
             }
         }
