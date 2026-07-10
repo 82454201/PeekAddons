@@ -286,8 +286,8 @@ restores it on the next reload. The bundled default lists every supported key wi
 | `layout` | GUI-scaled pixels (`fontSize` may be fractional) |
 
 Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topbarBg`, `rowBg`,
-`rowBgHover`, `accent`, `accentDim`, `text`, `textMuted`, `toggleOff`, `toggleKnob`, `divider`,
-`closeHover`, `treeLine`, `watermark`.
+`rowBgHover`, `headerBg`, `accent`, `accentDim`, `text`, `textMuted`, `toggleOff`, `toggleKnob`,
+`divider`, `closeHover`, `treeLine`, `watermark`.
 
 Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
 `headerHeight`, `calloutLabelWidth`, `treeIndent`, `cornerRadius` (0 = sharp), `toggleWidth`,

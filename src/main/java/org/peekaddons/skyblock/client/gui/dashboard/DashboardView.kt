@@ -410,11 +410,11 @@ class DashboardView(private val requestClose: () -> Unit) {
         textMid(slider.fmt(value), trackX + trackW + 6, c, Theme.TEXT)
     }
 
-    /** A section header: a muted label with a divider line trailing to the right edge. */
+    /** A section header: a darkened topbar-style bar spanning the panel body, with the muted label on it. */
     private fun drawHeader(row: Rect, label: String) {
-        ntext(label, row.x, row.y + (row.h - Theme.FONT) / 2f, Theme.FONT, Theme.TEXT_MUTED)
-        val lineX = row.x + NVGRenderer.textWidth(label, Theme.FONT) + 6
-        nrect(lineX, row.y + row.h / 2f, row.right - lineX, 1, Theme.DIVIDER)
+        val b = panelBody()
+        nrect(b.x, row.y, b.w, row.h, Theme.HEADER_BG, Theme.CORNER_RADIUS)
+        textMid(label, row.x, row, Theme.TEXT_MUTED)
     }
 
     // --- input (returns whether the event was consumed) ---------------------

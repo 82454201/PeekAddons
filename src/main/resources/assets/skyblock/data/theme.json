@@ -17,7 +17,8 @@
     "divider": "#15151A",
     "closeHover": "#E0556B",
     "treeLine": "#3A3A44",
-    "watermark": "#1AFFFFFF"
+    "watermark": "#1AFFFFFF",
+    "headerBg": "#22222A"
   },
   "layout": {
     "panelWidth": 480,

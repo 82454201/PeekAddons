@@ -28,6 +28,9 @@ object Theme {
     @JvmField var ROW_BG = 0
     @JvmField var ROW_BG_HOVER = 0
 
+    /** Section-header bar in a panel body — the topbar's look, darkened. */
+    @JvmField var HEADER_BG = 0
+
     @JvmField var ACCENT = 0
     @JvmField var ACCENT_DIM = 0
 
@@ -93,6 +96,7 @@ object Theme {
         TOPBAR_BG = 0xFF2C2C36.toInt()
         ROW_BG = 0xFF2E2E38.toInt()
         ROW_BG_HOVER = 0xFF353541.toInt()
+        HEADER_BG = 0xFF22222A.toInt()
         ACCENT = 0xFF4F9DF7.toInt()
         ACCENT_DIM = 0xFF34527A.toInt()
         TEXT = 0xFFE6E6EA.toInt()
@@ -140,6 +144,7 @@ object Theme {
                 "topbarBg" -> TOPBAR_BG = argb
                 "rowBg" -> ROW_BG = argb
                 "rowBgHover" -> ROW_BG_HOVER = argb
+                "headerBg" -> HEADER_BG = argb
                 "accent" -> ACCENT = argb
                 "accentDim" -> ACCENT_DIM = argb
                 "text" -> TEXT = argb
