@@ -290,8 +290,8 @@ Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topb
 `divider`, `closeHover`, `treeLine`, `watermark`.
 
 Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
-`headerHeight`, `calloutLabelWidth`, `treeIndent`, `cornerRadius` (0 = sharp), `toggleWidth`,
-`toggleHeight`, `fontSize`, `watermarkSize`.
+`headerHeight`, `headerGap`, `calloutLabelWidth`, `treeIndent`, `cornerRadius` (0 = sharp),
+`toggleWidth`, `toggleHeight`, `fontSize`, `watermarkSize`.
 
 ```jsonc
 { "colors": { "accent": "#B36AE2" }, "layout": { "panelWidth": 420 } }

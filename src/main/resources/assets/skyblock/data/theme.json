@@ -27,13 +27,14 @@
     "sidebarWidth": 104,
     "topbarHeight": 24,
     "rowStep": 24,
-    "headerHeight": 16,
+    "headerHeight": 20,
     "calloutLabelWidth": 110,
     "treeIndent": 14,
     "fontSize": 9,
     "watermarkSize": 26,
     "cornerRadius": 0,
     "toggleWidth": 28,
-    "toggleHeight": 14
+    "toggleHeight": 14,
+    "headerGap": 4
   }
 }

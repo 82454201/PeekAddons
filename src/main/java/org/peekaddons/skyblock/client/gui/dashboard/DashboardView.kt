@@ -102,7 +102,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         // (any element nested under a "mechanics" group), in enum order for a stable list.
         val mechanics = RouteData.mechanics(classTab)
         if (mechanics.isNotEmpty()) {
-            items.add(HeaderItem("Assignment"))
+            items.add(HeaderItem("Routes"))
             for (mechanic in mechanics) {
                 items.add(ToggleItem(mechanic.displayName(),
                     { cfg.mechanicEnabled(mechanic) },
@@ -154,8 +154,9 @@ class DashboardView(private val requestClose: () -> Unit) {
         val out = ArrayList<Placed>(items.size)
         for (item in items) {
             if (item is HeaderItem) {
+                y += Theme.HEADER_GAP // breathing room above and below the bar
                 out.add(Placed(item, Rect(x, y, w, Theme.HEADER_H)))
-                y += Theme.HEADER_H
+                y += Theme.HEADER_H + Theme.HEADER_GAP
             } else {
                 val indent = if (isTreeChild(item)) Theme.TREE_INDENT else 0
                 out.add(Placed(item, Rect(x + indent, y + 2, w - indent, 20)))

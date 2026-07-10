@@ -61,8 +61,11 @@ object Theme {
     /** Vertical distance between the tops of consecutive control rows. */
     @JvmField var ROW_STEP = 0
 
-    /** Height of a section header row. */
+    /** Height of a section header bar. */
     @JvmField var HEADER_H = 0
+
+    /** Vertical breathing room above and below a section header bar. */
+    @JvmField var HEADER_GAP = 0
 
     /** Width of the label column in a Callouts row, before the editable text field. */
     @JvmField var CALLOUT_LABEL_W = 0
@@ -115,7 +118,8 @@ object Theme {
         SIDEBAR_W = 104
         TOPBAR_H = 24
         ROW_STEP = 24
-        HEADER_H = 16
+        HEADER_H = 20
+        HEADER_GAP = 4
         CALLOUT_LABEL_W = 110
         TREE_INDENT = 14
         CORNER_RADIUS = 0f
@@ -168,6 +172,7 @@ object Theme {
                 "topbarHeight" -> TOPBAR_H = value.toInt()
                 "rowStep" -> ROW_STEP = value.toInt()
                 "headerHeight" -> HEADER_H = value.toInt()
+                "headerGap" -> HEADER_GAP = value.toInt()
                 "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
                 "treeIndent" -> TREE_INDENT = value.toInt()
                 "cornerRadius" -> CORNER_RADIUS = value
