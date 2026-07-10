@@ -148,16 +148,14 @@ local player's own route**. Provide either a `guide` key or inline `parts`.
 | `guide` | string, optional | Key into [`guide.json`](#guidejson) `triggerMessages` (the on-screen Guide text). |
 | `parts` | `[{ "text", "color", "bold" }]`, optional | Inline Guide message when no `guide` key is used. `color` is a Minecraft `ChatFormatting` name (e.g. `"RED"`); `bold` defaults `false`. |
 | `partyChat` | string, optional | Key into [`partychat.json`](#partychatjson); its text is auto-sent to party chat as `/pc <text>` on reaching the spot. |
-| `callout` | string, optional | Inline party-chat text (same as `partyChat` but written here directly). `partyChat` takes precedence if both are set. |
 
-Party-chat sends (`partyChat`/`callout`) are toggleable and editable per-spot in the dashboard.
+Party-chat sends (`partyChat`) are toggleable and editable per-spot in the dashboard.
 
 ```jsonc
 "trigger": { "guide": "ssc", "partyChat": "atSSC" }
 
-// inline parts + inline party-chat text, no keys:
-"trigger": { "parts": [ { "text": "Use " }, { "text": "BONZO STAFF", "color": "RED", "bold": true }, { "text": " to jump" } ],
-             "callout": "using bonzo" }
+// inline parts for the Guide message, no keys:
+"trigger": { "parts": [ { "text": "Use " }, { "text": "BONZO STAFF", "color": "RED", "bold": true }, { "text": " to jump" } ] }
 ```
 
 ### `sections` (Goldor only)

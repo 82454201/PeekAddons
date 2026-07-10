@@ -62,13 +62,13 @@ object JSONData {
 
     /**
      * A proximity trigger shown when the player enters the spot. The Guide message is either a `guide` key
-     * into `guide.json` `triggerMessages` or inline `parts`; `partyChat`/`callout` supply the `/pc` text.
+     * into `guide.json` `triggerMessages` or inline `parts`; `partyChat` names the `partychat.json` key
+     * whose text is auto-sent as `/pc <text>`.
      */
     @JvmSuppressWildcards
     class TriggerData {
         @JvmField var guide: String? = null
         @JvmField var parts: List<PartData> = emptyList()
-        @JvmField var callout: String? = null
         @JvmField var partyChat: String? = null
     }
 

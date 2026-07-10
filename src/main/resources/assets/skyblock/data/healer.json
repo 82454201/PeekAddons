@@ -5,7 +5,7 @@
         { "label": "Dig to Pre-Device", "pos": [73,221,33], "tracer": true },
         { "label": "Pre-Device Enter", "pos": [20, 166, 72], "tracer": true },
         { "label": "Arrows Device Enter", "pos": [12,130,73], "tracer": false},
-        { "label": "Arrows Device", "pos": [[-1,120,76],[3,120,78]], "tracer": true, "trigger": { "guide": "arrowDevice", "callout": "at Arrows Device" }},
+        { "label": "Arrows Device", "pos": [[-1,120,76],[3,120,78]], "tracer": true, "trigger": { "guide": "arrowDevice", "partyChat": "atArrows" }},
         { "label": "To Section 2", "pos": [[5, 115, 123],[11,125,123]], "tracer": true, "icon": "SPEED" },
         { "label": "To Section 2", "pos": [[17, 115, 135],[17,125,129]], "tracer": true, "icon": "SPEED" },
         { "label": "Levers Device", "pos": [[61,132,141],[59,132,139]], "tracer": true, "trigger": { "guide": "leversDevice" }}

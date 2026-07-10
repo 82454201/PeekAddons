@@ -6,7 +6,7 @@ import org.peekaddons.skyblock.client.data.RouteData
 
 /**
  * Auto party-chat callouts: short announcements sent as `/pc <text>` when the player reaches a spot that
- * carries a `callout`/`partyChat` on its trigger. `WaypointRenderer` fires them from the same proximity check
+ * carries a `partyChat` key on its trigger. `WaypointRenderer` fires them from the same proximity check
  * that shows the Guide message, gated by [org.peekaddons.skyblock.client.config.CalloutConfig]. This object
  * owns the send and the roster of configured callouts (for the `Callouts` dashboard category).
  */

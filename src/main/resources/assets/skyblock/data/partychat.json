@@ -1,3 +1,6 @@
 {
-  "atSSC": "I'm at Simon Says!"
+  "atSSC": "Healer, I'm at SS!",
+  "atSS": "at SS Device!",
+  "atLevers": "at Levers Device!",
+  "atArrows": "at Arrows Device"
 }
