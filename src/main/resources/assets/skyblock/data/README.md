@@ -2,7 +2,8 @@
 
 This folder holds the editable F7/M7 boss data. There is **one file per class** —
 `archer.json`, `berserk.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
-`guide.json` (Guide-widget text) and `partychat.json` (party-chat message templates).
+`guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), and
+`theme.json` (dashboard appearance).
 
 On first launch each file is copied to `config/peekaddons/<name>.json`; **that copy is what the game
 reads and what you edit**. Re-read your edits live with `/pa reload` (or `/pa dev fullreload` to
@@ -263,4 +264,26 @@ editable without a rebuild.
   { "text": "BONZO STAFF", "color": "RED", "bold": true },
   { "text": " to jump" }
 ]
+```
+
+## `theme.json` (dashboard appearance)
+
+Skins the `/pa` dashboard without a rebuild: edit → `/pa reload` → reopen (P). Both maps are
+optional and partial — a missing key keeps the built-in dark default, and deleting an entry
+restores it on the next reload. The bundled default lists every supported key with its stock value.
+
+| Map | Values |
+|---|---|
+| `colors` | `#RRGGBB` (opaque) or `#AARRGGBB` hex strings |
+| `layout` | GUI-scaled pixels (`fontSize` may be fractional) |
+
+Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topbarBg`, `rowBg`,
+`rowBgHover`, `accent`, `accentDim`, `text`, `textMuted`, `toggleOff`, `toggleKnob`, `divider`,
+`closeHover`.
+
+Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
+`headerHeight`, `calloutLabelWidth`, `fontSize`.
+
+```jsonc
+{ "colors": { "accent": "#B36AE2" }, "layout": { "panelWidth": 420 } }
 ```

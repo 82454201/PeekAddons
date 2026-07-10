@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
+import org.peekaddons.skyblock.client.gui.dashboard.Theme
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Type
@@ -61,6 +62,8 @@ object JSONDataLoader {
     private const val PARTYCHAT_FILE = "partychat.json"
     @Volatile private var partyChat = PartyChatCallouts()
 
+    private const val THEME_FILE = "theme.json"
+
     private var seededThisReload = 0
 
     /** Seeds (first run) and loads every class file. Call once at startup. */
@@ -74,6 +77,8 @@ object JSONDataLoader {
         // Guide + partychat first: compiling the class routes resolves trigger/callout messages through them.
         guideData = load(GUIDE_FILE, GuideData::class.java) { GuideData() }
         partyChat = load(PARTYCHAT_FILE, PartyChatCallouts::class.java) { PartyChatCallouts() }
+        // Dashboard skin: colors + layout metrics, applied onto the built-in defaults.
+        Theme.apply(load(THEME_FILE, ThemeData::class.java) { ThemeData() })
         val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
         for ((cls, file) in FILES) {
             loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
@@ -99,6 +104,7 @@ object JSONDataLoader {
         val files = ArrayList(FILES.values)
         files.add(GUIDE_FILE)
         files.add(PARTYCHAT_FILE)
+        files.add(THEME_FILE)
         var copied = 0
         for (fileName in files) {
             if (forceReseed(fileName)) copied++

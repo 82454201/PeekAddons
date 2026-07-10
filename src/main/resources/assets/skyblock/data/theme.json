@@ -1,0 +1,31 @@
+{
+  "colors": {
+    "screenDim": "#90000000",
+    "windowBg": "#1B1B20",
+    "titleBarBg": "#202027",
+    "sidebarBg": "#202027",
+    "panelBg": "#26262E",
+    "topbarBg": "#2C2C36",
+    "rowBg": "#2E2E38",
+    "rowBgHover": "#353541",
+    "accent": "#4F9DF7",
+    "accentDim": "#34527A",
+    "text": "#E6E6EA",
+    "textMuted": "#9A9AA6",
+    "toggleOff": "#3A3A44",
+    "toggleKnob": "#E6E6EA",
+    "divider": "#15151A",
+    "closeHover": "#E0556B"
+  },
+  "layout": {
+    "panelWidth": 380,
+    "panelHeight": 286,
+    "titleHeight": 20,
+    "sidebarWidth": 104,
+    "topbarHeight": 24,
+    "rowStep": 24,
+    "headerHeight": 16,
+    "calloutLabelWidth": 110,
+    "fontSize": 9
+  }
+}

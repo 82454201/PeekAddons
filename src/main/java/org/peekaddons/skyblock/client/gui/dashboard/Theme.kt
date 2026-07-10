@@ -1,29 +1,158 @@
 package org.peekaddons.skyblock.client.gui.dashboard
 
-/** Dark, rounded-panel color palette for the dashboard, in the spirit of IQ Addons. All values packed ARGB. */
+import org.peekaddons.skyblock.client.data.ThemeData
+import org.slf4j.LoggerFactory
+
+/**
+ * Dashboard palette + layout metrics, in the spirit of IQ Addons. All colors packed ARGB; metrics are
+ * GUI-scaled pixels. The built-in dark defaults live in [reset]; `config/peekaddons/theme.json` (seeded
+ * from the bundled default, re-read by `/pa reload`) overrides any subset by name via [apply] — a missing
+ * key keeps its default, so a partial file is fine and deleting an entry restores the stock look on the
+ * next reload.
+ */
 object Theme {
+
+    private val LOGGER = LoggerFactory.getLogger("skyblock/theme")
+
+    // --- colors (packed ARGB) -----------------------------------------------
+
     /** Dim drawn over the game behind the window. */
-    val SCREEN_DIM = 0x90000000.toInt()
+    @JvmField var SCREEN_DIM = 0
 
-    val WINDOW_BG = 0xFF1B1B20.toInt()
-    val TITLE_BAR_BG = 0xFF202027.toInt()
-    val SIDEBAR_BG = 0xFF202027.toInt()
-    val PANEL_BG = 0xFF26262E.toInt()
-    val TOPBAR_BG = 0xFF2C2C36.toInt()
+    @JvmField var WINDOW_BG = 0
+    @JvmField var TITLE_BAR_BG = 0
+    @JvmField var SIDEBAR_BG = 0
+    @JvmField var PANEL_BG = 0
+    @JvmField var TOPBAR_BG = 0
 
-    val ROW_BG = 0xFF2E2E38.toInt()
-    val ROW_BG_HOVER = 0xFF353541.toInt()
+    @JvmField var ROW_BG = 0
+    @JvmField var ROW_BG_HOVER = 0
 
-    val ACCENT = 0xFF4F9DF7.toInt()
-    val ACCENT_DIM = 0xFF34527A.toInt()
+    @JvmField var ACCENT = 0
+    @JvmField var ACCENT_DIM = 0
 
-    val TEXT = 0xFFE6E6EA.toInt()
-    val TEXT_MUTED = 0xFF9A9AA6.toInt()
-    val TEXT_ON_ACCENT = 0xFFFFFFFF.toInt()
+    @JvmField var TEXT = 0
+    @JvmField var TEXT_MUTED = 0
+    @JvmField var TEXT_ON_ACCENT = 0
 
-    val TOGGLE_OFF = 0xFF3A3A44.toInt()
-    val TOGGLE_KNOB = 0xFFE6E6EA.toInt()
+    @JvmField var TOGGLE_OFF = 0
+    @JvmField var TOGGLE_KNOB = 0
 
-    val DIVIDER = 0xFF15151A.toInt()
-    val CLOSE_HOVER = 0xFFE0556B.toInt()
+    @JvmField var DIVIDER = 0
+    @JvmField var CLOSE_HOVER = 0
+
+    // --- layout metrics (GUI-scaled px) ---------------------------------------
+
+    @JvmField var PANEL_W = 0
+    @JvmField var PANEL_H = 0
+    @JvmField var TITLE_H = 0
+    @JvmField var SIDEBAR_W = 0
+    @JvmField var TOPBAR_H = 0
+
+    /** Vertical distance between the tops of consecutive control rows. */
+    @JvmField var ROW_STEP = 0
+
+    /** Height of a section header row. */
+    @JvmField var HEADER_H = 0
+
+    /** Width of the label column in a Callouts row, before the editable text field. */
+    @JvmField var CALLOUT_LABEL_W = 0
+
+    @JvmField var FONT = 0f
+
+    init {
+        reset()
+    }
+
+    /** The built-in dark defaults (also what `theme.json` keys fall back to when absent). */
+    private fun reset() {
+        SCREEN_DIM = 0x90000000.toInt()
+        WINDOW_BG = 0xFF1B1B20.toInt()
+        TITLE_BAR_BG = 0xFF202027.toInt()
+        SIDEBAR_BG = 0xFF202027.toInt()
+        PANEL_BG = 0xFF26262E.toInt()
+        TOPBAR_BG = 0xFF2C2C36.toInt()
+        ROW_BG = 0xFF2E2E38.toInt()
+        ROW_BG_HOVER = 0xFF353541.toInt()
+        ACCENT = 0xFF4F9DF7.toInt()
+        ACCENT_DIM = 0xFF34527A.toInt()
+        TEXT = 0xFFE6E6EA.toInt()
+        TEXT_MUTED = 0xFF9A9AA6.toInt()
+        TEXT_ON_ACCENT = 0xFFFFFFFF.toInt()
+        TOGGLE_OFF = 0xFF3A3A44.toInt()
+        TOGGLE_KNOB = 0xFFE6E6EA.toInt()
+        DIVIDER = 0xFF15151A.toInt()
+        CLOSE_HOVER = 0xFFE0556B.toInt()
+
+        PANEL_W = 380
+        PANEL_H = 286
+        TITLE_H = 20
+        SIDEBAR_W = 104
+        TOPBAR_H = 24
+        ROW_STEP = 24
+        HEADER_H = 16
+        CALLOUT_LABEL_W = 110
+        FONT = 9f
+    }
+
+    /** Resets to the defaults, then overrides from `theme.json` values by name. Unknown keys warn. */
+    @JvmStatic
+    fun apply(data: ThemeData) {
+        reset()
+        for ((key, hex) in data.colors) {
+            val argb = parseColor(hex)
+            if (argb == null) {
+                LOGGER.warn("theme.json: bad color '{}' for '{}' (want #RRGGBB or #AARRGGBB)", hex, key)
+                continue
+            }
+            when (key) {
+                "screenDim" -> SCREEN_DIM = argb
+                "windowBg" -> WINDOW_BG = argb
+                "titleBarBg" -> TITLE_BAR_BG = argb
+                "sidebarBg" -> SIDEBAR_BG = argb
+                "panelBg" -> PANEL_BG = argb
+                "topbarBg" -> TOPBAR_BG = argb
+                "rowBg" -> ROW_BG = argb
+                "rowBgHover" -> ROW_BG_HOVER = argb
+                "accent" -> ACCENT = argb
+                "accentDim" -> ACCENT_DIM = argb
+                "text" -> TEXT = argb
+                "textMuted" -> TEXT_MUTED = argb
+                "textOnAccent" -> TEXT_ON_ACCENT = argb
+                "toggleOff" -> TOGGLE_OFF = argb
+                "toggleKnob" -> TOGGLE_KNOB = argb
+                "divider" -> DIVIDER = argb
+                "closeHover" -> CLOSE_HOVER = argb
+                else -> LOGGER.warn("theme.json: unknown color key '{}'", key)
+            }
+        }
+        for ((key, value) in data.layout) {
+            when (key) {
+                "panelWidth" -> PANEL_W = value.toInt()
+                "panelHeight" -> PANEL_H = value.toInt()
+                "titleHeight" -> TITLE_H = value.toInt()
+                "sidebarWidth" -> SIDEBAR_W = value.toInt()
+                "topbarHeight" -> TOPBAR_H = value.toInt()
+                "rowStep" -> ROW_STEP = value.toInt()
+                "headerHeight" -> HEADER_H = value.toInt()
+                "calloutLabelWidth" -> CALLOUT_LABEL_W = value.toInt()
+                "fontSize" -> FONT = value
+                else -> LOGGER.warn("theme.json: unknown layout key '{}'", key)
+            }
+        }
+    }
+
+    /** Parses `#RRGGBB` (implied opaque) or `#AARRGGBB` into packed ARGB, or `null` if malformed. */
+    private fun parseColor(hex: String): Int? {
+        val s = hex.removePrefix("#")
+        return try {
+            when (s.length) {
+                6 -> 0xFF000000.toInt() or s.toInt(16)
+                8 -> s.toLong(16).toInt()
+                else -> null
+            }
+        } catch (e: NumberFormatException) {
+            null
+        }
+    }
 }

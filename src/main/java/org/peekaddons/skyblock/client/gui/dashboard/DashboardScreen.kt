@@ -64,8 +64,8 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
     private var top = 0
 
     override fun init() {
-        left = (width - PANEL_W) / 2
-        top = (height - PANEL_H) / 2
+        left = (width - Theme.PANEL_W) / 2
+        top = (height - Theme.PANEL_H) / 2
         rebuild()
     }
 
@@ -153,11 +153,11 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         val out = ArrayList<Placed>(items.size)
         for (item in items) {
             if (item is HeaderItem) {
-                out.add(Placed(item, Rect(x, y, w, HEADER_H)))
-                y += HEADER_H
+                out.add(Placed(item, Rect(x, y, w, Theme.HEADER_H)))
+                y += Theme.HEADER_H
             } else {
                 out.add(Placed(item, Rect(x, y + 2, w, 20)))
-                y += ROW_STEP
+                y += Theme.ROW_STEP
             }
         }
         return out
@@ -165,12 +165,12 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
 
     // --- region helpers (GUI-scaled coords; shared by render + click) ------
 
-    private fun titleBar() = Rect(left, top, PANEL_W, TITLE_H)
-    private fun closeButton() = Rect(left + PANEL_W - 18, top + (TITLE_H - 12) / 2, 12, 12)
-    private fun sidebar() = Rect(left, top + TITLE_H, SIDEBAR_W, PANEL_H - TITLE_H)
-    private fun panel() = Rect(left + SIDEBAR_W, top + TITLE_H, PANEL_W - SIDEBAR_W, PANEL_H - TITLE_H)
-    private fun panelTopbar(): Rect { val p = panel(); return Rect(p.x, p.y, p.w, TOPBAR_H) }
-    private fun panelBody(): Rect { val p = panel(); return Rect(p.x, p.y + TOPBAR_H, p.w, p.h - TOPBAR_H) }
+    private fun titleBar() = Rect(left, top, Theme.PANEL_W, Theme.TITLE_H)
+    private fun closeButton() = Rect(left + Theme.PANEL_W - 18, top + (Theme.TITLE_H - 12) / 2, 12, 12)
+    private fun sidebar() = Rect(left, top + Theme.TITLE_H, Theme.SIDEBAR_W, Theme.PANEL_H - Theme.TITLE_H)
+    private fun panel() = Rect(left + Theme.SIDEBAR_W, top + Theme.TITLE_H, Theme.PANEL_W - Theme.SIDEBAR_W, Theme.PANEL_H - Theme.TITLE_H)
+    private fun panelTopbar(): Rect { val p = panel(); return Rect(p.x, p.y, p.w, Theme.TOPBAR_H) }
+    private fun panelBody(): Rect { val p = panel(); return Rect(p.x, p.y + Theme.TOPBAR_H, p.w, p.h - Theme.TOPBAR_H) }
 
     private fun categoryRect(i: Int): Rect { val s = sidebar(); return Rect(s.x + 8, s.y + 10 + i * 26, s.w - 16, 22) }
 
@@ -197,7 +197,7 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
     /** The editable text-field rect within a callout `row`: between the label column and the toggle. */
     private fun calloutFieldRect(row: Rect): Rect {
         val toggle = toggleControlRect(row)
-        val x = row.x + CALLOUT_LABEL_W
+        val x = row.x + Theme.CALLOUT_LABEL_W
         val w = maxOf(24, toggle.x - 10 - x)
         return Rect(x, row.y, w, row.h)
     }
@@ -231,7 +231,7 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
 
     private fun drawDashboard(mouseX: Int, mouseY: Int) {
         nrect(0, 0, width, height, Theme.SCREEN_DIM)
-        nrect(left, top, PANEL_W, PANEL_H, Theme.WINDOW_BG, 6)
+        nrect(left, top, Theme.PANEL_W, Theme.PANEL_H, Theme.WINDOW_BG, 6)
         drawTitleBar(mouseX, mouseY)
         drawSidebar(mouseX, mouseY)
 
@@ -242,19 +242,19 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
     }
 
     private fun textMid(s: String, x: Number, within: Rect, color: Int) {
-        ntext(s, x, within.y + (within.h - FONT) / 2f, FONT, color)
+        ntext(s, x, within.y + (within.h - Theme.FONT) / 2f, Theme.FONT, color)
     }
 
     private fun drawTitleBar(mouseX: Int, mouseY: Int) {
         val bar = titleBar()
         nrect(bar.x, bar.y, bar.w, bar.h, Theme.TITLE_BAR_BG, 6)
-        ntext("PeekAddons", left + 10, top + 6, FONT, Theme.TEXT)
-        val subX = left + 10 + NVGRenderer.textWidth("PeekAddons ", FONT) + 6
-        ntext("F7 Dungeon Guide", subX, top + 6, FONT, Theme.TEXT_MUTED)
+        ntext("PeekAddons", left + 10, top + 6, Theme.FONT, Theme.TEXT)
+        val subX = left + 10 + NVGRenderer.textWidth("PeekAddons ", Theme.FONT) + 6
+        ntext("F7 Dungeon Guide", subX, top + 6, Theme.FONT, Theme.TEXT_MUTED)
 
         val close = closeButton()
         val hover = close.contains(mouseX, mouseY)
-        ntext("x", close.x + 3, close.y + 2, FONT + 1, if (hover) Theme.CLOSE_HOVER else Theme.TEXT_MUTED)
+        ntext("x", close.x + 3, close.y + 2, Theme.FONT + 1, if (hover) Theme.CLOSE_HOVER else Theme.TEXT_MUTED)
     }
 
     private fun drawSidebar(mouseX: Int, mouseY: Int) {
@@ -288,10 +288,10 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             val tab = classTabRect(i)
             val selected = CLASS_TABS[i] == classTab
             val label = CLASS_TABS[i].displayName()
-            val textX = tab.x + (tab.w - NVGRenderer.textWidth(label, FONT)) / 2f
+            val textX = tab.x + (tab.w - NVGRenderer.textWidth(label, Theme.FONT)) / 2f
             textMid(label, textX, tab, if (selected) Theme.TEXT else Theme.TEXT_MUTED)
             if (selected) {
-                nrect(textX, tab.bottom - 3, NVGRenderer.textWidth(label, FONT), 1, Theme.ACCENT)
+                nrect(textX, tab.bottom - 3, NVGRenderer.textWidth(label, Theme.FONT), 1, Theme.ACCENT)
             }
         }
     }
@@ -300,8 +300,8 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         if (category == Category.ABOUT) {
             val msg = category.label + " — coming soon"
             val b = panelBody()
-            val x = b.x + (b.w - NVGRenderer.textWidth(msg, FONT)) / 2f
-            ntext(msg, x, b.y + b.h / 2f - 4, FONT, Theme.TEXT_MUTED)
+            val x = b.x + (b.w - NVGRenderer.textWidth(msg, Theme.FONT)) / 2f
+            ntext(msg, x, b.y + b.h / 2f - 4, Theme.FONT, Theme.TEXT_MUTED)
             return
         }
         for (p in placed) {
@@ -346,10 +346,10 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         nrect(field.x, field.y, field.w, field.h, if (editing || hover) Theme.ROW_BG_HOVER else Theme.ROW_BG, 4)
         val value = if (editing) editBuffer else (entry.text ?: "")
         textMid("/pc", field.x + 6, field, Theme.TEXT_MUTED)
-        val textX = field.x + 6 + NVGRenderer.textWidth("/pc ", FONT)
+        val textX = field.x + 6 + NVGRenderer.textWidth("/pc ", Theme.FONT)
         textMid(value, textX, field, if (editing) Theme.TEXT else Theme.TEXT_MUTED)
         if (editing) {
-            val caretX = textX + NVGRenderer.textWidth(value, FONT) + 1
+            val caretX = textX + NVGRenderer.textWidth(value, Theme.FONT) + 1
             nrect(caretX, field.y + 5, 1, field.h - 10, Theme.TEXT)
         }
 
@@ -390,8 +390,8 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
 
     /** A section header: a muted label with a divider line trailing to the right edge. */
     private fun drawHeader(row: Rect, label: String) {
-        ntext(label, row.x, row.y + (row.h - FONT) / 2f, FONT, Theme.TEXT_MUTED)
-        val lineX = row.x + NVGRenderer.textWidth(label, FONT) + 6
+        ntext(label, row.x, row.y + (row.h - Theme.FONT) / 2f, Theme.FONT, Theme.TEXT_MUTED)
+        val lineX = row.x + NVGRenderer.textWidth(label, Theme.FONT) + 6
         nrect(lineX, row.y + row.h / 2f, row.right - lineX, 1, Theme.DIVIDER)
     }
 
@@ -547,12 +547,6 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
         /** Width reserved at the right of a slider control for its value text. */
         private const val SLIDER_VAL_W = 30
 
-        /** Height of a section header row. */
-        private const val HEADER_H = 16
-
-        /** Vertical distance between the tops of consecutive control rows. */
-        private const val ROW_STEP = 24
-
         private val CLASS_TABS = arrayOf(
             DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK,
         )
@@ -564,15 +558,5 @@ class DashboardScreen : Screen(Component.literal("peekaddons")) {
             DungeonPhase.BOSS_GOLDOR to "Goldor",
             DungeonPhase.BOSS_NECRON to "Necron",
         )
-
-        private const val PANEL_W = 380
-        private const val PANEL_H = 286
-        private const val TITLE_H = 20
-        private const val SIDEBAR_W = 104
-        private const val TOPBAR_H = 24
-        private const val FONT = 9f
-
-        /** Width of the label column in a Callouts row, before the editable text field. */
-        private const val CALLOUT_LABEL_W = 110
     }
 }
