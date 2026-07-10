@@ -2,12 +2,16 @@ package org.peekaddons.skyblock.client.gui.render
 
 import net.minecraft.client.Minecraft
 import org.lwjgl.nanovg.NVGColor
+import org.lwjgl.nanovg.NVGPaint
 import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_LEFT
 import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_TOP
 import org.lwjgl.nanovg.NanoVG.nvgBeginFrame
 import org.lwjgl.nanovg.NanoVG.nvgBeginPath
 import org.lwjgl.nanovg.NanoVG.nvgCircle
 import org.lwjgl.nanovg.NanoVG.nvgCreateFontMem
+import org.lwjgl.nanovg.NanoVG.nvgCreateImageMem
+import org.lwjgl.nanovg.NanoVG.nvgFillPaint
+import org.lwjgl.nanovg.NanoVG.nvgImagePattern
 import org.lwjgl.nanovg.NanoVG.nvgEndFrame
 import org.lwjgl.nanovg.NanoVG.nvgFill
 import org.lwjgl.nanovg.NanoVG.nvgFillColor
@@ -35,6 +39,7 @@ import org.lwjgl.nanovg.NanoVGGL3.NVG_ANTIALIAS
 import org.lwjgl.nanovg.NanoVGGL3.NVG_STENCIL_STROKES
 import org.lwjgl.nanovg.NanoVGGL3.nvgCreate
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.ArrayDeque
 
 /**
@@ -53,7 +58,11 @@ object NVGRenderer {
     private val BOUNDS = FloatArray(4)
 
     private val COLOR: NVGColor = NVGColor.malloc()
+    private val PAINT: NVGPaint = NVGPaint.malloc()
     private val SCISSORS = ArrayDeque<FloatArray>()
+
+    /** NanoVG texture handle per classpath image path; 0 = load failed (cached so it warns once). */
+    private val IMAGES = HashMap<String, Int>()
 
     /** Classpath location of the bundled dashboard font (also works headless, without a resource manager). */
     private const val FONT_RESOURCE = "/assets/skyblock/font.ttf"
@@ -182,6 +191,34 @@ object NVGRenderer {
         color(argb)
         nvgFillColor(vg, COLOR)
         nvgFill(vg)
+    }
+
+    /** Draws the image at classpath resource `path` (PNG/JPG; decoded + cached on first use) into a rect. */
+    @JvmStatic
+    fun image(path: String, x: Float, y: Float, w: Float, h: Float) {
+        val handle = IMAGES.getOrPut(path) { loadImage(path) }
+        if (handle == 0) return
+        nvgImagePattern(vg, x, y, w, h, 0f, handle, 1f, PAINT)
+        nvgBeginPath(vg)
+        nvgRect(vg, x, y, w, h)
+        nvgFillPaint(vg, PAINT)
+        nvgFill(vg)
+    }
+
+    /** Decodes a classpath image into a NanoVG texture; returns 0 (and warns) when missing/undecodable. */
+    private fun loadImage(path: String): Int {
+        val stream = NVGRenderer::class.java.getResourceAsStream(path)
+        if (stream == null) {
+            System.err.println("[NVGRenderer] missing image resource $path")
+            return 0
+        }
+        val bytes = stream.use { it.readAllBytes() }
+        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+        buffer.put(bytes)
+        buffer.flip()
+        val handle = nvgCreateImageMem(vg, 0, buffer)
+        if (handle == 0) System.err.println("[NVGRenderer] failed to decode image $path")
+        return handle
     }
 
     // --- text -------------------------------------------------------------

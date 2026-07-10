@@ -239,9 +239,14 @@ class DashboardView(private val requestClose: () -> Unit) {
     private fun drawTitleBar() {
         val bar = titleBar()
         nrect(bar.x, bar.y, bar.w, bar.h, Theme.TITLE_BAR_BG, Theme.CORNER_RADIUS)
-        ntext("PeekAddons", left + 10, top + 6, Theme.FONT, Theme.TEXT)
-        val subX = left + 10 + NVGRenderer.textWidth("PeekAddons ", Theme.FONT) + 6
-        ntext("F7 Dungeon Guide", subX, top + 6, Theme.FONT, Theme.TEXT_MUTED)
+        // Mod icon, vertically centered, leading the title.
+        val iconSize = Theme.TITLE_H - 8
+        NVGRenderer.image(ICON_RESOURCE, (left + 8).toFloat(), top + (Theme.TITLE_H - iconSize) / 2f,
+            iconSize.toFloat(), iconSize.toFloat())
+        val titleX = left + 8 + iconSize + 5
+        ntext("PeekAddons", titleX, top + 6, Theme.FONT, Theme.TEXT)
+        val subX = titleX + NVGRenderer.textWidth("PeekAddons ", Theme.FONT) + 6
+        ntext("Dungeon Guide", subX, top + 6, Theme.FONT, Theme.TEXT_MUTED)
 
         val close = closeButton()
         ntext("x", close.x + 3, close.y + 2, Theme.FONT + 1, Theme.TEXT_MUTED)
@@ -552,6 +557,9 @@ class DashboardView(private val requestClose: () -> Unit) {
     }
 
     companion object {
+        /** The mod icon (also fabric.mod.json's), drawn in the title bar before the name. */
+        private const val ICON_RESOURCE = "/assets/skyblock/icon.png"
+
         /** Width reserved at the right of a slider control for its value text. */
         private const val SLIDER_VAL_W = 30
 
