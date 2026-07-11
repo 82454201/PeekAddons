@@ -35,68 +35,6 @@
           "atSec": 18
         }
       ]
-    },
-    "BOSS_GOLDOR": {
-      "sections": {
-        "0": {
-          "spots": [
-            {
-              "label": "Right lever",
-              "pos": [
-                94,
-                124,
-                113
-              ],
-              "tracer": true
-            },
-            {
-              "label": "Left lever",
-              "pos": [
-                106,
-                124,
-                113
-              ],
-              "tracer": true
-            },
-            {
-              "label": "Bottom lever",
-              "pos": [
-                27,
-                124,
-                127
-              ],
-              "tracer": true
-            }
-          ]
-        },
-        "1": {},
-        "2": {
-          "spots": [
-            {
-              "label": "Terminal 4",
-              "pos": [
-                39,
-                109,
-                140
-              ],
-              "tracer": true
-            }
-          ]
-        },
-        "4": {
-          "spots": [
-            {
-              "label": "Terminal 2",
-              "pos": [
-                44,
-                121,
-                30
-              ],
-              "tracer": true
-            }
-          ]
-        }
-      }
     }
   }
 }

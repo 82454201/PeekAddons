@@ -7,7 +7,7 @@ import net.minecraft.world.phys.AABB
  * [label] (the renderer appends live distance), an optional [icon] sprite, and an optional proximity
  * [trigger]. Immutable value type — waypoint sets are rebuilt every tick from the compiled route data, so
  * these are cheap throwaways. [tracer] is whether this waypoint takes part in its phase's tracer chain
- * (gives/receives a chain line).
+ * (gives/receives a chain line); [route] is the chain's group — lines never link across routes.
  */
 data class Waypoint(
     override val label: String?,
@@ -17,6 +17,8 @@ data class Waypoint(
     override val icon: Marker.Icon?,
     override val trigger: Marker.Trigger?,
     val tracer: Boolean,
+    /** The route id this waypoint belongs to (routes.json key); `null` = the class's own untagged spots. */
+    val route: String? = null,
 ) : Marker {
 
     companion object {

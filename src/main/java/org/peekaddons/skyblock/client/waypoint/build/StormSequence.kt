@@ -64,7 +64,7 @@ class StormSequence {
                 client.gui.setOverlayMessage(Component.literal("Crush Storm in ${left}s"), false)
                 if (left <= WARN_SEC && left != lastWarnShown) {
                     lastWarnShown = left
-                    title("start crushing storm in: $left")
+                    GuideWidget.show("start crushing storm in: $left")
                 }
                 if (phaseSec >= CRUSH_MARK_SEC) {
                     stage = Stage.CRUSH_PAD
@@ -78,7 +78,7 @@ class StormSequence {
                     crushHoldMs += delta
                     if (crushHoldMs >= CRUSH_HOLD_MS) {
                         stage = Stage.STAIRS
-                        title("Move to stairs!")
+                        GuideWidget.show("Move to stairs!")
                     }
                 }
                 listOf(Waypoint.area("Crush Storm!", PAD_CENTER_BOX, color, false))
@@ -113,7 +113,5 @@ class StormSequence {
             Waypoint.area("Tank Storm: Purple Pad", PURPLE_PAD, color, true),
             Waypoint.area("Tank Storm: Purple Stairs", PURPLE_STAIRS, color, true),
         )
-
-        private fun title(text: String) = GuideWidget.show(text)
     }
 }

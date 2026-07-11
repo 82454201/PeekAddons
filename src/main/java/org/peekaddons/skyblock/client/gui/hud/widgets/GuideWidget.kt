@@ -14,8 +14,6 @@ class GuideWidget : Widget("guide", "Guide", 0.5f, 0.3f) {
 
     override fun sampleText(): String = "Lead Maxor to the beam"
 
-    override fun liveText(): String? = liveComponent()?.string
-
     override fun liveComponent(): Component? {
         if (text == null || System.currentTimeMillis() >= expiryMs) return null
         // Tied to the per-class "Enable guide" switch — hidden when the local class has its guide off.

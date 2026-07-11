@@ -6,9 +6,10 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
-import org.peekaddons.skyblock.client.dungeon.DungeonMechanic
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
+import org.peekaddons.skyblock.client.dungeon.RouteKey
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.peekaddons.skyblock.client.waypoint.marker.Waypoint
 import org.slf4j.LoggerFactory
@@ -18,9 +19,12 @@ import java.util.EnumSet
 /**
  * The compiled, render-ready form of the F7 data. [JSONDataLoader] parses the per-class files into [JSONData]
  * POJOs and hands them to [compile], which converts everything heavy exactly once per (re)load — positions to
- * [AABB]s/[Vec3]s, `parts`/`guide` keys to [Component]s, mechanic tokens to [DungeonMechanic]s, db-block boxes
- * to per-block [AABB] lists. The per-tick builders then only gate-filter and tint, instead of re-walking Gson
- * trees and rebuilding components 20×/second.
+ * [AABB]s/[Vec3]s, `parts`/`guide` keys to [Component]s, route tags to canonical routes.json ids, db-block
+ * boxes to per-block [AABB] lists. The per-tick builders then only gate-filter and tint, instead of
+ * re-walking Gson trees and rebuilding components 20×/second.
+ *
+ * Routes are dynamic: `routes.json` is the sole roster (see [compileRoutes]/[routes]); nothing about a
+ * route's identity lives in code.
  */
 object RouteData {
 
@@ -41,16 +45,17 @@ object RouteData {
 
     /**
      * The gates shared by every placed element (spot, path, db-block group, label): the Goldor section it
-     * belongs to (`0` = always) and the mechanic it's tagged with (`null` = untagged, never mechanic-gated).
+     * belongs to (`0` = always) and the route it's tagged with — the canonical routes.json key, or `null`
+     * for an untagged element (never route-gated).
      */
     open class Gated internal constructor(
         @JvmField val sectionOrder: Int,
-        @JvmField val mechanic: DungeonMechanic?,
+        @JvmField val route: String?,
     )
 
     /** A compiled route waypoint spot; [toWaypoint] wraps it in the class color for one tick's draw list. */
     class Spot internal constructor(
-        sectionOrder: Int, mechanic: DungeonMechanic?,
+        sectionOrder: Int, route: String?,
         @JvmField val label: String?,
         @JvmField val box: AABB,
         /** True for a two-vertex region (drawn beamless); false for a single-block spot (with beam). */
@@ -60,7 +65,7 @@ object RouteData {
         @JvmField val icon: Marker.Icon?,
         @JvmField val trigger: Marker.Trigger?,
         @JvmField val tracer: Boolean,
-    ) : Gated(sectionOrder, mechanic) {
+    ) : Gated(sectionOrder, route) {
 
         /** Whether the spot's time window covers `elapsedSec` seconds into its phase. */
         fun visibleAt(elapsedSec: Int): Boolean = elapsedSec in fromSec until untilSec
@@ -69,14 +74,14 @@ object RouteData {
 
         /** As [toWaypoint], with the label overridden (the `/pa dev` preview prefixes the class name). */
         fun toWaypoint(color: Int, label: String?): Waypoint =
-            Waypoint(label, box, color, !isRegion, icon, trigger, tracer)
+            Waypoint(label, box, color, !isRegion, icon, trigger, tracer, route)
     }
 
     /** A compiled chevron-ribbon route: the polyline points, ready to draw. */
     class PathRoute internal constructor(
-        sectionOrder: Int, mechanic: DungeonMechanic?,
+        sectionOrder: Int, route: String?,
         @JvmField val points: List<Vec3>,
-    ) : Gated(sectionOrder, mechanic)
+    ) : Gated(sectionOrder, route)
 
     /** A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key]. */
     class TimedCallout internal constructor(
@@ -87,18 +92,18 @@ object RouteData {
 
     /** One JSON db-block box, expanded to its per-block highlight [boxes]. */
     class DbBlocks internal constructor(
-        sectionOrder: Int, mechanic: DungeonMechanic?,
-        /** Drawn red while its mechanic's countdown runs, green once ended (Early Enter 2 only). */
-        @JvmField val followsCountdown: Boolean,
+        sectionOrder: Int, route: String?,
+        /** The countdown `followsCountdown` named: drawn red while it runs, green once ended. Null = plain. */
+        @JvmField val countdown: Countdowns.Def?,
         @JvmField val boxes: List<AABB>,
-    ) : Gated(sectionOrder, mechanic)
+    ) : Gated(sectionOrder, route)
 
     /** An in-world text label, anchored at the [center] of its block. */
     class TextLabel internal constructor(
-        sectionOrder: Int, mechanic: DungeonMechanic?,
+        sectionOrder: Int, route: String?,
         @JvmField val text: String?,
         @JvmField val center: Vec3,
-    ) : Gated(sectionOrder, mechanic)
+    ) : Gated(sectionOrder, route)
 
     /** One phase's compiled route data for a class. */
     class PhaseRoutes internal constructor(
@@ -109,10 +114,9 @@ object RouteData {
         @JvmField val labels: List<TextLabel>,
     )
 
-    /** One class's compiled routes, plus every mechanic its file references (for the dashboard toggles). */
+    /** One class's compiled routes. */
     class ClassRoutes internal constructor(
         @JvmField val phases: MutableMap<DungeonPhase, PhaseRoutes>,
-        @JvmField val mechanics: Set<DungeonMechanic>,
     )
 
     // --- queries ---------------------------------------------------------------------------------
@@ -126,99 +130,253 @@ object RouteData {
     fun phase(dungeonClass: DungeonClass, phase: DungeonPhase): PhaseRoutes? =
         classes[dungeonClass]?.phases?.get(phase)
 
-    /** Every mechanic tagged anywhere in the class's file, in enum order (the dashboard toggle roster). */
-    @JvmStatic
-    fun mechanics(dungeonClass: DungeonClass): Set<DungeonMechanic> =
-        classes[dungeonClass]?.mechanics ?: emptySet()
-
-    // --- route assignments (routes.json) ----------------------------------------------------------
-
-    /** One `routes.json` entry, compiled: the classes that run the route and the phases it shows in. */
-    class RouteAssignment internal constructor(
-        @JvmField val classes: Set<DungeonClass>,
-        @JvmField val phases: Set<DungeonPhase>,
-    )
-
-    /** A compiled route: its assignment plus its own shared elements (stamped with the route's mechanic). */
-    private class CompiledRoute(val assignment: RouteAssignment, val elements: PhaseRoutes)
-
-    @Volatile
-    private var routeDefs: Map<DungeonMechanic, CompiledRoute> = emptyMap()
+    // --- routes (routes.json) ----------------------------------------------------------------------
 
     /**
-     * Compiles `routes.json` — assignments AND each route's own elements. Called by [JSONDataLoader] on
-     * init/reload, before [compile] (which overlays the elements). Unknown names warn + drop.
+     * One routes.json route as the rest of the mod sees it: [id] is the JSON key (the canonical token
+     * everything is gated by), [displayName] its dashboard label (`"name"` or derived from the key).
+     */
+    class RouteInfo internal constructor(
+        @JvmField val id: String,
+        @JvmField val displayName: String,
+        @JvmField val defaultOn: Boolean,
+    )
+
+    /** A compiled route: its metadata, the phases it shows in, and its own shared elements. */
+    private class CompiledRoute(val info: RouteInfo, val phases: Set<DungeonPhase>, val elements: PhaseRoutes)
+
+    @Volatile
+    private var routeDefs: Map<String, CompiledRoute> = emptyMap()
+
+    /** Normalized token (route key or alias) → canonical route id, for [resolveRoute]. */
+    @Volatile
+    private var routeLookup: Map<String, String> = emptyMap()
+
+    @Volatile
+    private var routeInfos: List<RouteInfo> = emptyList()
+
+    /** Every routes.json route, in file order — the dashboard "Routes" toggle roster for every class. */
+    @JvmStatic
+    fun routes(): List<RouteInfo> = routeInfos
+
+    /** The canonical route id for any route token (key, alias, or an older saved form), or `null`. */
+    @JvmStatic
+    fun resolveRoute(token: String?): String? {
+        val norm = RouteKey.normalize(token)
+        return if (norm.isEmpty()) null else routeLookup[norm]
+    }
+
+    /**
+     * Compiles `routes.json` — the full route roster, each route's phases AND its own elements. Called by
+     * [JSONDataLoader] on init/reload, before [compile] (which overlays the elements). Every key defines a
+     * route; there is no fixed list in code. Routes carry no class assignment: every class gets a dashboard
+     * toggle for every route and opts in itself.
      */
     @JvmStatic
     fun compileRoutes(data: RoutesData) {
-        val compiled = EnumMap<DungeonMechanic, CompiledRoute>(DungeonMechanic::class.java)
-        for ((key, def) in data) {
-            val mechanic = DungeonMechanic.fromKey(key)
-            if (mechanic == null) {
-                LOGGER.warn("routes.json: unknown route key '{}'", key)
+        // Pass 1: register ids + aliases, so pass 2's element tags resolve against the complete roster.
+        val defs = LinkedHashMap<String, RoutesData.RouteDef>()
+        val lookup = HashMap<String, String>()
+        for ((rawKey, def) in data) {
+            val id = rawKey.trim()
+            val norm = RouteKey.normalize(id)
+            if (norm.isEmpty()) {
+                LOGGER.warn("routes.json: blank route key skipped")
                 continue
             }
-            val routeClasses = EnumSet.noneOf(DungeonClass::class.java)
-            for (name in def.classes) {
-                val cls = DungeonClass.fromText(name)
-                if (cls.isKnown()) routeClasses.add(cls)
-                else LOGGER.warn("routes.json: unknown class '{}' in route '{}'", name, key)
+            val clash = lookup[norm]
+            if (clash != null) {
+                LOGGER.warn("routes.json: route '{}' collides with '{}'; skipped", id, clash)
+                continue
             }
+            lookup[norm] = id
+            defs[id] = def
+        }
+        for ((id, def) in defs) {
+            for (alias in def.aliases) {
+                val norm = RouteKey.normalize(alias)
+                if (norm.isEmpty()) continue
+                val taken = lookup[norm]
+                if (taken != null && taken != id) {
+                    LOGGER.warn("routes.json: alias '{}' of '{}' collides with '{}'; ignored", alias, id, taken)
+                } else {
+                    lookup[norm] = id
+                }
+            }
+        }
+        routeLookup = lookup
+
+        // Pass 2: compile each route's phases and elements.
+        val compiled = LinkedHashMap<String, CompiledRoute>()
+        for ((id, def) in defs) {
             val routePhases = EnumSet.noneOf(DungeonPhase::class.java)
             for (name in def.bosses) {
                 val phase = DungeonPhase.fromBossName(name)
                 if (phase != DungeonPhase.NONE) routePhases.add(phase)
-                else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, key)
+                else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, id)
             }
-            // Whatever the elements were tagged with, a route's own elements carry the route's mechanic.
-            stampMechanic(def.elements, mechanic)
-            compiled[mechanic] = CompiledRoute(
-                RouteAssignment(routeClasses, routePhases),
-                compilePhase(def.elements, EnumSet.noneOf(DungeonMechanic::class.java)),
+            // Whatever the elements were tagged with, a route's own elements carry the route itself.
+            stampRoute(def.elements, id)
+            compiled[id] = CompiledRoute(
+                RouteInfo(id, displayNameOf(id, def.name), def.defaultOn),
+                routePhases,
+                compilePhase(def.elements),
             )
         }
         routeDefs = compiled
-    }
+        routeInfos = compiled.values.map { it.info }
 
-    private fun stampMechanic(elements: JSONData.PhaseData, mechanic: DungeonMechanic) {
-        val key = mechanic.jsonKey()
-        for (e in elements.spots) e.mechanic = key
-        for (e in elements.paths) e.mechanic = key
-        for (e in elements.dbBlocks) e.mechanic = key
-        for (e in elements.labels) e.mechanic = key
-    }
-
-    /**
-     * Whether the route governing `mechanic` shows for `dungeonClass` in `phase`. A mechanic without a
-     * `routes.json` entry is ungoverned and stays active wherever its elements are placed.
-     */
-    @JvmStatic
-    fun routeActive(mechanic: DungeonMechanic, dungeonClass: DungeonClass, phase: DungeonPhase): Boolean {
-        val route = routeDefs[mechanic]?.assignment ?: return true
-        return dungeonClass in route.classes && phase in route.phases
-    }
-
-    /** Whether the route governing `mechanic` is assigned to `dungeonClass` at all (any phase). */
-    @JvmStatic
-    fun routeAssigned(mechanic: DungeonMechanic, dungeonClass: DungeonClass): Boolean {
-        val route = routeDefs[mechanic]?.assignment ?: return true
-        return dungeonClass in route.classes
-    }
-
-    /**
-     * The dashboard "Routes" toggle roster for a class: every route `routes.json` assigns to it, plus any
-     * ungoverned mechanic the class's own data still tags (so its toggle stays reachable).
-     */
-    @JvmStatic
-    fun dashboardRoutes(dungeonClass: DungeonClass): Set<DungeonMechanic> {
-        val out = EnumSet.noneOf(DungeonMechanic::class.java)
-        for ((mechanic, route) in routeDefs) {
-            if (dungeonClass in route.assignment.classes) out.add(mechanic)
+        // Countdowns compiled just before this — flag any `route` gate that names no route (widget stays
+        // ungated, see CountdownWidget).
+        for (def in Countdowns.defs()) {
+            if (def.route != null && resolveRoute(def.route) == null) {
+                LOGGER.warn("countdowns.json '{}': route '{}' is not in routes.json; widget left ungated", def.id, def.route)
+            }
         }
-        for (mechanic in mechanics(dungeonClass)) {
-            if (mechanic !in routeDefs) out.add(mechanic)
+    }
+
+    private fun stampRoute(elements: JSONData.PhaseData, id: String) {
+        for (e in elements.spots) e.mechanic = id
+        for (e in elements.paths) e.mechanic = id
+        for (e in elements.dbBlocks) e.mechanic = id
+        for (e in elements.labels) e.mechanic = id
+    }
+
+    /** The dashboard label for a route key: the explicit `name`, or the key spaced out and title-cased. */
+    private fun displayNameOf(id: String, explicit: String?): String {
+        if (!explicit.isNullOrBlank()) return explicit.trim()
+        return id.replace(Regex("[_\\-]+"), " ")
+            .replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+            .replace(Regex("(?<=[a-zA-Z])(?=[0-9])"), " ")
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercaseChar() } }
+    }
+
+    /**
+     * Whether `route` (a canonical id from [Gated.route]) shows in `phase`. There is no per-class
+     * assignment — any class may run any route (its dashboard toggle is the opt-in, checked separately) —
+     * so this only gates the phase. An id no longer in routes.json is ungoverned: always active.
+     */
+    @JvmStatic
+    fun routeActive(route: String, phase: DungeonPhase): Boolean {
+        val compiled = routeDefs[route] ?: return true
+        return phase in compiled.phases
+    }
+
+    // --- Goldor objective assignments (goldor.json) -------------------------------------------------
+
+    /** One compiled Goldor objective/path: the element plus the classes assigned to it. */
+    private class Assigned<T>(val classes: Set<DungeonClass>, val element: T)
+
+    /**
+     * A goldor.json objective as the dashboard's Goldor overview sees it: which section of the fight it
+     * belongs to, what it is, and who is assigned to run it (empty = unassigned).
+     */
+    class GoldorObjective internal constructor(
+        @JvmField val sectionOrder: Int,
+        @JvmField val kind: Kind,
+        @JvmField val label: String?,
+        @JvmField val classes: Set<DungeonClass>,
+    ) {
+        /** [listKey] is the goldor.json list the kind lives in (`"terminals"`/`"devices"`/`"levers"`). */
+        enum class Kind(@JvmField val listKey: String) {
+            TERMINAL("terminals"), DEVICE("devices"), LEVER("levers")
+        }
+    }
+
+    @Volatile private var goldorSpots: List<Assigned<Spot>> = emptyList()
+    @Volatile private var goldorPaths: List<Assigned<PathRoute>> = emptyList()
+    @Volatile private var goldorLabels: List<TextLabel> = emptyList()
+    @Volatile private var goldorObjectives: List<GoldorObjective> = emptyList()
+
+    /** Every goldor.json terminal/device/lever in section order — the dashboard Goldor overview's data. */
+    @JvmStatic
+    fun goldorObjectives(): List<GoldorObjective> = goldorObjectives
+
+    /**
+     * Compiles `goldor.json` — the terminal phase's terminals/devices/levers/paths, each assigned to classes,
+     * plus its shared labels. Called by [JSONDataLoader] on init/reload, before [compile] (which overlays the
+     * result onto every assigned class's `BOSS_GOLDOR`). Sections are walked in numeric order so a class's
+     * tracer chain follows the fight.
+     */
+    @JvmStatic
+    fun compileGoldor(data: GoldorData) {
+        val spots = ArrayList<Assigned<Spot>>()
+        val paths = ArrayList<Assigned<PathRoute>>()
+        val labels = ArrayList<TextLabel>()
+        val overview = ArrayList<GoldorObjective>()
+        val ordered = data.sections.entries.mapNotNull { (key, section) ->
+            val order = key.trim().toIntOrNull()
+            if (order == null) {
+                LOGGER.warn("goldor.json: ignoring non-numeric section key '{}'", key)
+                null
+            } else {
+                order to section
+            }
+        }.sortedBy { it.first }
+        val kinds = listOf(
+            GoldorObjective.Kind.TERMINAL to GoldorData.Section::terminals,
+            GoldorObjective.Kind.DEVICE to GoldorData.Section::devices,
+            GoldorObjective.Kind.LEVER to GoldorData.Section::levers,
+        )
+        for ((order, section) in ordered) {
+            for ((kind, objectivesOf) in kinds) {
+                for (objective in objectivesOf.get(section)) {
+                    objective.sectionOrder = order
+                    val spot = compileSpot(objective) ?: continue
+                    val assigned = goldorClasses(objective.classes, objective.label)
+                    spots.add(Assigned(assigned, spot))
+                    overview.add(GoldorObjective(order, kind, objective.label, assigned))
+                }
+            }
+            for (path in section.paths) {
+                path.sectionOrder = order
+                val compiled = compilePath(path) ?: continue
+                paths.add(Assigned(goldorClasses(path.classes, "path in section $order"), compiled))
+            }
+            for (label in section.labels) {
+                label.sectionOrder = order
+                compileLabel(label)?.let { labels.add(it) }
+            }
+        }
+        goldorSpots = spots
+        goldorPaths = paths
+        goldorLabels = labels
+        goldorObjectives = overview
+    }
+
+    /** Resolves an objective's `classes` list; unknown names warn and drop. */
+    private fun goldorClasses(names: List<String>, what: String?): Set<DungeonClass> {
+        val out = EnumSet.noneOf(DungeonClass::class.java)
+        for (name in names) {
+            val cls = DungeonClass.fromText(name)
+            if (cls.isKnown()) out.add(cls)
+            else LOGGER.warn("goldor.json: unknown class '{}' on '{}'", name, what)
         }
         return out
+    }
+
+    /** Appends each class's assigned Goldor objectives/paths (and the shared labels) to its BOSS_GOLDOR. */
+    private fun overlayGoldor(compiled: EnumMap<DungeonClass, ClassRoutes>) {
+        if (goldorSpots.isEmpty() && goldorPaths.isEmpty() && goldorLabels.isEmpty()) return
+        for ((dungeonClass, classRoutes) in compiled) {
+            val spots = goldorSpots.filter { dungeonClass in it.classes }.map { it.element }
+            val paths = goldorPaths.filter { dungeonClass in it.classes }.map { it.element }
+            if (spots.isEmpty() && paths.isEmpty() && goldorLabels.isEmpty()) continue
+            val existing = classRoutes.phases[DungeonPhase.BOSS_GOLDOR]
+            classRoutes.phases[DungeonPhase.BOSS_GOLDOR] = if (existing == null) {
+                PhaseRoutes(spots, paths, emptyList(), emptyList(), goldorLabels)
+            } else {
+                PhaseRoutes(
+                    existing.spots + spots,
+                    existing.paths + paths,
+                    existing.callouts,
+                    existing.dbBlocks,
+                    existing.labels + goldorLabels,
+                )
+            }
+        }
     }
 
     // --- compilation (once per load/reload) --------------------------------------------------------
@@ -234,20 +392,22 @@ object RouteData {
         for ((dungeonClass, classData) in loaded) {
             compiled[dungeonClass] = compileClass(classData)
         }
+        overlayGoldor(compiled)
         overlayRouteElements(compiled)
         classes = compiled
     }
 
-    /** Appends each route's shared elements to every assigned class × phase (route callouts are ignored). */
+    /**
+     * Appends each route's shared elements to EVERY class in each of the route's phases (route callouts are
+     * ignored) — any class may run any route, so all of them carry the elements, gated per class at draw
+     * time by the route's dashboard toggle.
+     */
     private fun overlayRouteElements(compiled: EnumMap<DungeonClass, ClassRoutes>) {
         for (route in routeDefs.values) {
             val el = route.elements
             if (el.spots.isEmpty() && el.paths.isEmpty() && el.dbBlocks.isEmpty() && el.labels.isEmpty()) continue
-            for (dungeonClass in route.assignment.classes) {
-                val classRoutes = compiled.getOrPut(dungeonClass) {
-                    ClassRoutes(EnumMap(DungeonPhase::class.java), EnumSet.noneOf(DungeonMechanic::class.java))
-                }
-                for (phase in route.assignment.phases) {
+            for (classRoutes in compiled.values) {
+                for (phase in route.phases) {
                     val existing = classRoutes.phases[phase]
                     classRoutes.phases[phase] = if (existing == null) {
                         PhaseRoutes(el.spots, el.paths, emptyList(), el.dbBlocks, el.labels)
@@ -267,24 +427,23 @@ object RouteData {
 
     private fun compileClass(data: JSONData.ClassData): ClassRoutes {
         val phases = EnumMap<DungeonPhase, PhaseRoutes>(DungeonPhase::class.java)
-        val mechanics = EnumSet.noneOf(DungeonMechanic::class.java)
         for ((phase, phaseData) in data.phases) {
-            phases[phase] = compilePhase(phaseData, mechanics)
+            phases[phase] = compilePhase(phaseData)
         }
-        return ClassRoutes(phases, mechanics)
+        return ClassRoutes(phases)
     }
 
     /** Compiles one phase-shaped element body (also the shape of a route's own elements). */
-    private fun compilePhase(phaseData: JSONData.PhaseData, mechanics: MutableSet<DungeonMechanic>): PhaseRoutes =
+    private fun compilePhase(phaseData: JSONData.PhaseData): PhaseRoutes =
         PhaseRoutes(
-            phaseData.spots.mapNotNull { compileSpot(it, mechanics) },
-            phaseData.paths.mapNotNull { compilePath(it, mechanics) },
+            phaseData.spots.mapNotNull(::compileSpot),
+            phaseData.paths.mapNotNull(::compilePath),
             phaseData.callouts.mapNotNull(::compileCallout),
-            phaseData.dbBlocks.mapNotNull { compileDbBlocks(it, mechanics) },
-            phaseData.labels.mapNotNull { compileLabel(it, mechanics) },
+            phaseData.dbBlocks.mapNotNull(::compileDbBlocks),
+            phaseData.labels.mapNotNull(::compileLabel),
         )
 
-    private fun compileSpot(spot: JSONData.SpotData, used: MutableSet<DungeonMechanic>): Spot? {
+    private fun compileSpot(spot: JSONData.SpotData): Spot? {
         val pos = spot.pos
         if (pos == null) {
             LOGGER.warn("Spot '{}' has no pos in F7 data; skipped", spot.label)
@@ -304,15 +463,15 @@ object RouteData {
             isRegion = false
         }
         return Spot(
-            spot.sectionOrder, mechanic(spot, used), spot.label, box, isRegion,
+            spot.sectionOrder, routeOf(spot), spot.label, box, isRegion,
             spot.fromSec ?: 0, spot.untilSec ?: Int.MAX_VALUE,
             icon(spot.icon), JSONDataLoader.trigger(spot.trigger), spot.tracer,
         )
     }
 
-    private fun compilePath(path: JSONData.PathData, used: MutableSet<DungeonMechanic>): PathRoute? {
+    private fun compilePath(path: JSONData.PathData): PathRoute? {
         if (path.points.size < 2) return null // a ribbon needs at least one segment
-        return PathRoute(path.sectionOrder, mechanic(path, used),
+        return PathRoute(path.sectionOrder, routeOf(path),
             path.points.map { Vec3.atCenterOf(blockPos(it)) })
     }
 
@@ -321,7 +480,7 @@ object RouteData {
         return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key))
     }
 
-    private fun compileDbBlocks(box: JSONData.BoxData, used: MutableSet<DungeonMechanic>): DbBlocks? {
+    private fun compileDbBlocks(box: JSONData.BoxData): DbBlocks? {
         val from = box.from
         val to = box.to
         if (from == null || to == null) {
@@ -336,27 +495,44 @@ object RouteData {
                 }
             }
         }
-        return DbBlocks(box.sectionOrder, mechanic(box, used), box.followsCountdown, boxes)
+        return DbBlocks(box.sectionOrder, routeOf(box), countdown(box.followsCountdown), boxes)
     }
 
-    private fun compileLabel(label: JSONData.LabelData, used: MutableSet<DungeonMechanic>): TextLabel? {
+    /**
+     * Resolves a db-block's `followsCountdown` countdown name. [Countdowns.compile] runs earlier in the same
+     * reload, so the refs are always fresh; an unknown name warns and leaves the block plainly colored.
+     */
+    private fun countdown(name: String?): Countdowns.Def? {
+        if (name == null) return null
+        val def = Countdowns.byId(name)
+        if (def == null) {
+            LOGGER.warn(
+                "db-block followsCountdown '{}' names no countdowns.json countdown (it's a countdown name " +
+                    "now, e.g. \"ee2\"); using the default color", name,
+            )
+        }
+        return def
+    }
+
+    private fun compileLabel(label: JSONData.LabelData): TextLabel? {
         val pos = label.pos
         if (pos == null) {
             LOGGER.warn("Label '{}' has no pos in F7 data; skipped", label.text)
             return null
         }
-        return TextLabel(label.sectionOrder, mechanic(label, used), label.text, Vec3.atCenterOf(blockPos(pos)))
+        return TextLabel(label.sectionOrder, routeOf(label), label.text, Vec3.atCenterOf(blockPos(pos)))
     }
 
-    /** Resolves an element's mechanic token, recording it in `used`; unknown tokens stay ungated. */
-    private fun mechanic(element: JSONData.Element, used: MutableSet<DungeonMechanic>): DungeonMechanic? {
+    /**
+     * Resolves an element's route tag to the canonical routes.json id. A tag naming no declared route warns
+     * and leaves the element ungated (always shown) — routes exist only by being declared in routes.json.
+     */
+    private fun routeOf(element: JSONData.Element): String? {
         val key = element.mechanic ?: return null
-        val resolved = DungeonMechanic.fromKey(key)
+        val resolved = resolveRoute(key)
         if (resolved == null) {
-            LOGGER.warn("Unknown mechanic '{}' in F7 data (element left ungated)", key)
-            return null
+            LOGGER.warn("Route '{}' tagged in F7 data is not in routes.json (element left ungated)", key)
         }
-        used.add(resolved)
         return resolved
     }
 

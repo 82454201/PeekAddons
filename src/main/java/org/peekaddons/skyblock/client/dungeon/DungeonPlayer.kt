@@ -14,9 +14,6 @@ data class DungeonPlayer(
     @get:JvmName("classLevel") val classLevel: Int,
     @get:JvmName("self") val self: Boolean,
 ) {
-    fun withClass(newClass: DungeonClass, newLevel: Int): DungeonPlayer =
-        copy(dungeonClass = newClass, classLevel = newLevel)
-
     override fun toString(): String =
         "$name (${dungeonClass.displayName()}${if (classLevel >= 0) " $classLevel" else ""})" +
             if (self) " [you]" else ""

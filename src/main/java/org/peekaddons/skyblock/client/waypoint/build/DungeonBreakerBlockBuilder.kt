@@ -3,10 +3,9 @@ package org.peekaddons.skyblock.client.waypoint.build
 import org.peekaddons.skyblock.client.config.ClassConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.RouteData
+import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
-import org.peekaddons.skyblock.client.dungeon.DungeonMechanic
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
-import org.peekaddons.skyblock.client.dungeon.TickTimers
 import org.peekaddons.skyblock.client.waypoint.marker.DungeonBreakerBlock
 
 /**
@@ -25,17 +24,21 @@ object DungeonBreakerBlockBuilder {
     @JvmStatic
     fun forPhase(phase: DungeonPhase, dungeonClass: DungeonClass, sections: GoldorSections?): List<DungeonBreakerBlock> {
         val routes = RouteData.phase(dungeonClass, phase) ?: return emptyList()
-        return toBlocks(routes.dbBlocks, sections, PeekConfig.get().forClass(dungeonClass), dungeonClass, phase)
+        return toBlocks(routes.dbBlocks, sections, PeekConfig.get().forClass(dungeonClass), phase)
     }
 
-    /** Every Dungeon Breaker block (all phases) for `/pa dev` — `filter` restricts to one class, `null` = all. */
+    /**
+     * Every Dungeon Breaker block (all phases) for `/pa dev` — `filter` restricts to one class, `null` = all.
+     * The section gate is bypassed but the per-class route toggles still apply; countdown tints cycle.
+     */
     @JvmStatic
     fun allForPreview(filter: DungeonClass?): List<DungeonBreakerBlock> {
         val blocks = ArrayList<DungeonBreakerBlock>()
         for ((cls, routes) in RouteData.all()) {
             if (filter != null && cls != filter) continue
+            val config = PeekConfig.get().forClass(cls)
             for ((phase, phaseRoutes) in routes.phases) {
-                blocks.addAll(toBlocks(phaseRoutes.dbBlocks, null, null, cls, phase))
+                blocks.addAll(toBlocks(phaseRoutes.dbBlocks, null, config, phase, preview = true))
             }
         }
         return blocks
@@ -45,34 +48,38 @@ object DungeonBreakerBlockBuilder {
     @JvmStatic
     fun labelsForPhase(phase: DungeonPhase, dungeonClass: DungeonClass, sections: GoldorSections?): List<RouteData.TextLabel> {
         val routes = RouteData.phase(dungeonClass, phase) ?: return emptyList()
-        return toLabels(routes.labels, sections, PeekConfig.get().forClass(dungeonClass), dungeonClass, phase)
+        return toLabels(routes.labels, sections, PeekConfig.get().forClass(dungeonClass), phase)
     }
 
-    /** Every db-block text label (all phases) for the `/pa dev` preview — `filter` restricts to one class. */
+    /**
+     * Every db-block text label (all phases) for the `/pa dev` preview — `filter` restricts to one class.
+     * The section gate is bypassed but the per-class route toggles still apply.
+     */
     @JvmStatic
     fun allLabelsForPreview(filter: DungeonClass?): List<RouteData.TextLabel> {
         val labels = ArrayList<RouteData.TextLabel>()
         for ((cls, routes) in RouteData.all()) {
             if (filter != null && cls != filter) continue
+            val config = PeekConfig.get().forClass(cls)
             for ((phase, phaseRoutes) in routes.phases) {
-                labels.addAll(toLabels(phaseRoutes.labels, null, null, cls, phase))
+                labels.addAll(toLabels(phaseRoutes.labels, null, config, phase))
             }
         }
         return labels
     }
 
     private fun toBlocks(groups: List<RouteData.DbBlocks>, sections: GoldorSections?, config: ClassConfig?,
-                         dungeonClass: DungeonClass, phase: DungeonPhase): List<DungeonBreakerBlock> {
+                         phase: DungeonPhase, preview: Boolean = false): List<DungeonBreakerBlock> {
         if (groups.isEmpty()) return emptyList()
         val defaultColor = PeekConfig.get().dbBlockColor.argb()
         val blocks = ArrayList<DungeonBreakerBlock>()
         for (group in groups) {
-            if (!WaypointBuilder.elementVisible(group, config, sections, dungeonClass, phase)) continue
-            // config == null is the /pa dev preview, where no real countdown runs — cycle the states instead.
+            if (!WaypointBuilder.elementVisible(group, config, sections, phase)) continue
+            // In the /pa dev preview no real countdown runs — cycle the tint states instead.
             val color = when {
-                !group.followsCountdown -> defaultColor
-                config == null -> previewCountdownColor(defaultColor)
-                else -> countdownColor(group.mechanic, defaultColor)
+                group.countdown == null -> defaultColor
+                preview -> previewCountdownColor(defaultColor)
+                else -> countdownColor(group.countdown, defaultColor)
             }
             for (box in group.boxes) {
                 blocks.add(DungeonBreakerBlock(box, color))
@@ -82,13 +89,12 @@ object DungeonBreakerBlockBuilder {
     }
 
     /**
-     * Color for a `followsCountdown` db-block: the default before the mechanic's countdown starts, red while it
-     * runs, green once ended. Only Early Enter 2 has a countdown; any other mechanic keeps the default.
+     * Color for a `followsCountdown` db-block: the default before its named countdown starts, red while it
+     * runs, green once it has ended.
      */
-    private fun countdownColor(mechanic: DungeonMechanic?, defaultColor: Int): Int {
-        if (mechanic != DungeonMechanic.EARLY_ENTER_2) return defaultColor
-        if (TickTimers.ee2Ended()) return COUNTDOWN_ENDED_ARGB
-        return if (TickTimers.ee2() >= 0) COUNTDOWN_RUNNING_ARGB else defaultColor
+    private fun countdownColor(countdown: Countdowns.Def, defaultColor: Int): Int {
+        if (countdown.finished) return COUNTDOWN_ENDED_ARGB
+        return if (countdown.ticksLeft >= 0) COUNTDOWN_RUNNING_ARGB else defaultColor
     }
 
     /** Preview-only: cycles a `followsCountdown` block through default → red → green (~1.5s each) on a clock loop. */
@@ -100,8 +106,8 @@ object DungeonBreakerBlockBuilder {
         }
 
     private fun toLabels(labels: List<RouteData.TextLabel>, sections: GoldorSections?, config: ClassConfig?,
-                         dungeonClass: DungeonClass, phase: DungeonPhase): List<RouteData.TextLabel> {
+                         phase: DungeonPhase): List<RouteData.TextLabel> {
         if (labels.isEmpty()) return emptyList()
-        return labels.filter { WaypointBuilder.elementVisible(it, config, sections, dungeonClass, phase) }
+        return labels.filter { WaypointBuilder.elementVisible(it, config, sections, phase) }
     }
 }

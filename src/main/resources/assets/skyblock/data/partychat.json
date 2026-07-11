@@ -1,6 +1,6 @@
 {
-  "atSSC": "Healer, I'm at SS!",
-  "atSS": "at SS Device!",
+  "atArrows": "at Arrows Device",
   "atLevers": "at Levers Device!",
-  "atArrows": "at Arrows Device"
+  "atSS": "at SS Device!",
+  "atSSC": "Healer, I'm at SS!"
 }

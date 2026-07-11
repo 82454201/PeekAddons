@@ -5,9 +5,10 @@ import net.minecraft.network.chat.Component
 import java.util.Locale
 
 /**
- * A HUD countdown for one [org.peekaddons.skyblock.client.dungeon.TickTimers] timer, shown as `LABEL: 4.8s`
- * and color-coded by how much time is left (green > 66%, yellow > 33%, else red), Odin-style. Hidden while the
- * timer is inactive. Subclasses bind it to a specific timer via [remainingTicks].
+ * A HUD countdown over a tick-driven timer — one of [org.peekaddons.skyblock.client.dungeon.TickTimers] or a
+ * `countdowns.json` entry ([CountdownWidget]) — shown as `LABEL: 4.8s` and color-coded by how much time is
+ * left (green > 66%, yellow > 33%, else red), Odin-style. Hidden while the timer is inactive. Subclasses bind
+ * it to a specific timer via [remainingTicks].
  */
 abstract class TickTimerWidget protected constructor(
     id: String, name: String, defaultX: Float, defaultY: Float,
@@ -16,11 +17,6 @@ abstract class TickTimerWidget protected constructor(
 
     /** Ticks remaining on this widget's timer, or negative when it's inactive (and the widget hides). */
     protected abstract fun remainingTicks(): Int
-
-    override fun liveText(): String? {
-        val ticks = remainingTicks()
-        return if (ticks < 0) null else format(ticks)
-    }
 
     override fun liveComponent(): Component? {
         val ticks = remainingTicks()

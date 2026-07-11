@@ -2,19 +2,23 @@ package org.peekaddons.skyblock.client.data
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.dashboard.Theme
 import org.peekaddons.skyblock.client.util.EnvPaths
+import org.peekaddons.skyblock.client.util.Json
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Type
@@ -69,6 +73,10 @@ object JSONDataLoader {
 
     private const val ROUTES_FILE = "routes.json"
 
+    private const val COUNTDOWNS_FILE = "countdowns.json"
+
+    private const val GOLDOR_FILE = "goldor.json"
+
     private var seededThisReload = 0
 
     /** Seeds (first run) and loads every class file. Call once at startup. */
@@ -84,8 +92,12 @@ object JSONDataLoader {
         partyChat = load(PARTYCHAT_FILE, PartyChatCallouts::class.java) { PartyChatCallouts() }
         // Dashboard skin: colors + layout metrics, applied onto the built-in defaults.
         Theme.apply(load(THEME_FILE, ThemeData::class.java) { ThemeData() })
+        // HUD countdown widgets — before the routes/classes below, whose db-blocks resolve countdown names.
+        Countdowns.compile(load(COUNTDOWNS_FILE, CountdownsData::class.java) { CountdownsData() })
         // Route assignments: which classes run each route, and in which boss phases it shows.
         RouteData.compileRoutes(load(ROUTES_FILE, RoutesData::class.java) { RoutesData() })
+        // Goldor terminal-phase objectives: terminals/devices/levers assigned to classes per section.
+        RouteData.compileGoldor(load(GOLDOR_FILE, GoldorData::class.java) { GoldorData() })
         val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
         for ((cls, file) in FILES) {
             loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
@@ -113,6 +125,8 @@ object JSONDataLoader {
         files.add(PARTYCHAT_FILE)
         files.add(THEME_FILE)
         files.add(ROUTES_FILE)
+        files.add(COUNTDOWNS_FILE)
+        files.add(GOLDOR_FILE)
         var copied = 0
         for (fileName in files) {
             if (forceReseed(fileName)) copied++
@@ -143,6 +157,75 @@ object JSONDataLoader {
             LOGGER.warn("fullreload: failed to overwrite {}", fileName, e)
         }
         return false
+    }
+
+    /** One goldor.json reassignment: the objective to match and the new `classes` list to write. */
+    class GoldorAssignment(
+        @JvmField val section: Int,
+        /** Which objective list to search — `"terminals"`/`"devices"`/`"levers"` — or `null` for all three. */
+        @JvmField val kind: String?,
+        @JvmField val label: String,
+        @JvmField val classes: List<String>,
+    )
+
+    private val OBJECTIVE_KEYS = arrayOf("terminals", "devices", "levers")
+
+    /**
+     * Rewrites `classes` lists inside the runtime goldor.json — surgically: every other field and the key
+     * order survive (the file is re-pretty-printed) — then [reload]s so the new assignments take effect
+     * everywhere. Used by the dashboard Goldor panel's edit mode and by presets' `goldor` blocks. Objectives
+     * match by section + label, case-insensitive (`kind` narrows the search to one list); an unmatched
+     * change warns and is skipped. Returns how many objectives were rewritten.
+     */
+    @JvmStatic
+    fun updateGoldorAssignments(changes: List<GoldorAssignment>): Int {
+        if (changes.isEmpty()) return 0
+        var applied = 0
+        try {
+            Files.createDirectories(DIR)
+            val file = DIR.resolve(GOLDOR_FILE)
+            if (!Files.exists(file)) seed(GOLDOR_FILE, file)
+            if (!Files.exists(file)) return 0
+            val root = Files.newBufferedReader(file).use { reader -> JsonParser.parseReader(reader) }
+            val sections = (root as? JsonObject)?.getAsJsonObject("sections")
+            if (sections == null) {
+                LOGGER.warn("goldor.json has no sections object; nothing reassigned")
+                return 0
+            }
+            for (change in changes) {
+                if (rewriteAssignment(sections, change)) applied++
+                else LOGGER.warn("goldor.json: no objective '{}' in section {} to reassign", change.label, change.section)
+            }
+            if (applied > 0) {
+                Files.newBufferedWriter(file).use { writer -> Json.PRETTY.toJson(root, writer) }
+                reload()
+            }
+        } catch (e: Exception) {
+            LOGGER.warn("Failed to update goldor.json assignments", e)
+        }
+        return applied
+    }
+
+    /** Writes one [GoldorAssignment] into the parsed `sections` tree. Returns whether anything matched. */
+    private fun rewriteAssignment(sections: JsonObject, change: GoldorAssignment): Boolean {
+        var matched = false
+        for ((sectionKey, sectionValue) in sections.entrySet()) {
+            if (sectionKey.trim().toIntOrNull() != change.section || sectionValue !is JsonObject) continue
+            for (listKey in OBJECTIVE_KEYS) {
+                if (change.kind != null && change.kind != listKey) continue
+                val list = sectionValue.getAsJsonArray(listKey) ?: continue
+                for (element in list) {
+                    val objective = element as? JsonObject ?: continue
+                    val label = objective.get("label")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                    if (!label.trim().equals(change.label.trim(), ignoreCase = true)) continue
+                    val names = JsonArray()
+                    for (name in change.classes) names.add(name)
+                    objective.add("classes", names)
+                    matched = true
+                }
+            }
+        }
+        return matched
     }
 
     /** The loaded Guide widget text content. */
@@ -304,16 +387,19 @@ object JSONDataLoader {
     }
 
     /**
-     * Deserializes a `routes.json` route: the `classes`/`bosses` string lists, plus the route's own placed
-     * elements read from the same object by the [PhaseDataDeserializer] (which ignores the two list keys).
+     * Deserializes a `routes.json` route: the `bosses`/`name`/`aliases`/`defaultOn` metadata, plus the
+     * route's own placed elements read from the same object by the [PhaseDataDeserializer] (which ignores
+     * the metadata keys).
      */
     private class RouteDefDeserializer : JsonDeserializer<RoutesData.RouteDef> {
         override fun deserialize(json: JsonElement, type: Type, context: JsonDeserializationContext): RoutesData.RouteDef {
             val def = RoutesData.RouteDef()
             if (!json.isJsonObject) return def
             val obj = json.asJsonObject
-            def.classes = context.deserialize(obj.get("classes"), STRINGS) ?: emptyList()
             def.bosses = context.deserialize(obj.get("bosses"), STRINGS) ?: emptyList()
+            def.name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+            def.aliases = context.deserialize(obj.get("aliases"), STRINGS) ?: emptyList()
+            def.defaultOn = obj.get("defaultOn")?.asBoolean ?: true
             def.elements = context.deserialize(json, JSONData.PhaseData::class.java)
             return def
         }

@@ -3,11 +3,19 @@
 This folder holds the editable F7/M7 boss data. There is **one file per class** —
 `archer.json`, `berserker.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
 `guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), `routes.json`
-(which classes run each route, and where), and `theme.json` (dashboard appearance).
+(the routes and their elements), `goldor.json` (the terminal phase's objectives, assigned to
+classes), `countdowns.json` (HUD countdown widgets), and `theme.json` (dashboard appearance).
 
 On first launch each file is copied to `config/peekaddons/<name>.json`; **that copy is what the game
 reads and what you edit**. Re-read your edits live with `/pa reload` (or `/pa dev fullreload` to
 overwrite the config copies from these bundled defaults).
+
+The dashboard's saved state lives beside them in **`config/peekaddons/config/`** — one
+`<class>_config.json` per class (e.g. `mage_config.json`: every toggle and customization made in
+that class's panel), auto-written on every dashboard change; global settings (sliders, callouts,
+HUD positions) stay in `config/peekaddons.json`. These are state, not data — they have no bundled
+defaults and `fullreload` leaves them alone. That whole Classes state can also be shared as a single
+file: see [Presets](#presets-shareable-classes-setups).
 
 Coordinates are Minecraft block coords `[x, y, z]` (integers).
 
@@ -61,7 +69,9 @@ Every element below can carry two optional **gates**, both expressed by *where* 
 ### `spots`
 
 A destination **waypoint** (a beacon/marker you path to). Spots in a phase are linked head-to-tail
-by tracer lines in list order (the "tracer chain").
+by tracer lines in list order (the "tracer chain"). Chains stay **inside a route**: a route's spots
+chain together, the class's own untagged spots chain together, and no line ever crosses between
+routes.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -104,11 +114,12 @@ db-block color.
 |---|---|---|
 | `from` | `[x,y,z]` | One corner (inclusive). |
 | `to` | `[x,y,z]` | Opposite corner (inclusive). |
-| `followsCountdown` | bool (default `false`) | Tint follows a countdown: configured color before it starts, red while running, green once ended (only Early Enter 2 has one). |
+| `followsCountdown` | string, optional | The **name of a [`countdowns.json`](#countdownsjson-hud-countdown-widgets) countdown**: the tint follows its state — configured color before it starts, red while it runs, green once it has ended. Omit for a plain block. |
 | `mechanic` | string, optional | See gates above. |
 
 ```jsonc
 { "from": [58, 120, 122], "to": [58, 121, 117], "mechanic": "coring" }
+{ "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": "ee2" }
 ```
 
 ### `labels`
@@ -179,7 +190,7 @@ hold a [`mechanics`](#mechanics) map to gate some of its children on a dashboard
       "mechanics": {                                                    // section 1 + toggle
         "earlyEnter2": {
           "spots":    [ { "label": "Early Enter 2", "pos": [95, 121, 121], "untilSec": 10, "tracer": false } ],
-          "dbBlocks": [ { "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": true } ]
+          "dbBlocks": [ { "from": [95, 121, 122], "to": [95, 122, 124], "followsCountdown": "ee2" } ]
         }
       }
     },
@@ -206,20 +217,28 @@ hold a [`mechanics`](#mechanics) map to gate some of its children on a dashboard
 
 ### Mechanics
 
-A **`mechanics`** map lives **inside a section** (keyed by mechanic) and nests the elements that
-mechanic owns. Those children are gated by **both** the section they're in **and** the mechanic — hidden
-unless the local class has that mechanic enabled. A class's dashboard panel **automatically shows a
-toggle for each mechanic its own files use**.
+A **`mechanics`** map lives **inside a section** (keyed by route) and nests the elements that
+route owns. Those children are gated by **both** the section they're in **and** the route — hidden
+unless the local class has that route enabled.
 
-| Key | Dashboard name |
-|---|---|
-| `earlyEnter2` | Early Enter 2 |
-| `earlyEnter3` | Early Enter 3 |
-| `coring` | Coring |
+**Routes are defined by [`routes.json`](#routesjson-routes) alone** — there is no list in code. A
+route exists by having a key in that file; the dashboard shows a toggle for every one, for every
+class, in file order. A `mechanic` tag (or `mechanics` map key) that names no routes.json route is
+**ungoverned**: it warns in the log and the element shows unconditionally. Route names are matched
+case-insensitively ignoring `_`/`-`/spaces (so `earlyEnter2`, `EARLY_ENTER_2`, and any declared
+alias like `ee2` all resolve to the same route — older saved configs keep working).
 
 See the [`sections`](#sections-goldor-only) example above: Early Enter 2 lives in section `"1"`'s
-`mechanics`, and Coring in section `"2"`'s. For a mechanic that shouldn't be tied to a section, put it
+`mechanics`, and Coring in section `"2"`'s. For a route that shouldn't be tied to a section, put it
 under section `"0"` (always visible) — it's then gated by the toggle alone.
+
+The last six are the **Maxor crystal routes** — the three ways up to a crystal (the Bonzo-staff
+jump, Jerrychine-gun climbing, Spring Boots), each placed per side, so left and right are separate
+routes. Both Bonzo routes own their whole element set (lava pool → jump → crystal → podium) in
+`routes.json`; every class sees all six toggles and picks its way (and side) by toggling. All six
+start **off** (`"defaultOn": false`) so each player opts into their way up. The Jerrychine and
+Spring Boots routes are declared but have no elements yet — write them into the route object the
+same way.
 
 ---
 
@@ -251,39 +270,148 @@ elements tagged with a [mechanic](#mechanics).)
 
 ---
 
-## `routes.json` (route assignments)
+## `routes.json` (routes)
 
-Declares each route — keyed by its [mechanic](#mechanics) token (`"earlyEnter2"`, `"ee2"`, …) —
-and **who runs it, where**: `classes` lists the dungeon classes assigned to the route, `bosses`
-the boss phases it shows in (both accept multiple entries; `"GOLDOR"` and `"BOSS_GOLDOR"` both
-parse). A route may also carry its **own elements**, written directly in the route object with the
+**The route roster.** Every key in this file defines a route — keys are free-form (`"earlyEnter2"`,
+`"myNewStrat"`, …), and adding a key is all it takes to add a route: no code change, no rebuild.
+Each route declares **where it shows**: `bosses` lists the boss phases (multiple entries fine;
+`"GOLDOR"` and `"BOSS_GOLDOR"` both parse). There is **no class assignment**: every class gets a
+dashboard toggle for every route and opts in or out itself, so any class can try any route. A
+class's config file (`config/peekaddons/config/<class>_config.json`) lists exactly the routes that
+class has enabled — anything not listed is off, so new routes never need config entries until
+someone turns them on.
+
+Optional metadata per route: `"name"` sets the dashboard toggle label (omitted, it's derived from
+the key — `"earlyEnter2"` → "Early Enter 2"); `"aliases"` lists extra tokens that resolve to the
+route wherever a route name is accepted (element tags, presets, countdown `route` gates);
+`"defaultOn": false` keeps the route out of the pre-enabled set a **brand-new** class config starts
+with. A route may also carry its **own elements**, written directly in the route object with the
 same shape as a phase body (`spots`/`paths`/`dbBlocks`/`labels`, flat or nested in `sections`) —
-they are defined once and drawn for every assigned class in every assigned phase, so shared routes
-aren't duplicated across class files:
+they are defined once and drawn, in the route's phases, for whichever classes have the toggle on:
 
 ```jsonc
 {
   "earlyEnter2": {
-    "classes": ["Archer", "Mage"],
+    "aliases": ["ee2"],
     "bosses": ["GOLDOR"],
     "sections": {
       "1": {
         "spots":    [ { "label": "Early Enter 2", "pos": [95,121,121], "untilSec": 10 } ],
-        "dbBlocks": [ { "from": [95,121,122], "to": [95,122,124], "followsCountdown": true } ]
+        "dbBlocks": [ { "from": [95,121,122], "to": [95,122,124], "followsCountdown": "ee2" } ]
       }
     }
   },
-  "coring": { "classes": ["Mage"], "bosses": ["GOLDOR"] }
+  "coring": { "name": "Coring", "bosses": ["GOLDOR"] }
 }
 ```
 
 Effects: route elements (and any class-file element still tagged with the route's mechanic) draw
-only for the listed classes in the listed phases, on top of the section gate and the per-class
-dashboard toggle; the dashboard's **Routes** section shows a toggle for exactly the routes assigned
-to that class; the EE2 countdown widget only shows for assigned classes. A mechanic with **no**
-entry here is ungoverned — its tagged elements show wherever they're placed. Unknown route
-keys/classes/bosses warn in the log and are dropped; route `callouts` are ignored (timed callouts
-stay per class file).
+only in the listed phases and only while the class's own toggle for the route is on (plus the
+section gate); the dashboard's **Routes** section shows a toggle for **every** route in every
+class's panel; a [`countdowns.json`](#countdownsjson-hud-countdown-widgets) countdown whose `route`
+names the route only shows its widget while that toggle is on. A mechanic with **no** entry here is
+ungoverned — its tagged elements show wherever they're placed. Unknown route keys/bosses warn in
+the log and are dropped; route `callouts` are ignored (timed callouts stay per class file).
+
+## `goldor.json` (terminal-phase assignments)
+
+The Goldor terminal phase's objectives, defined **once** and **assigned to classes per objective**
+— this replaces per-class `BOSS_GOLDOR` blocks in the class files, so re-assigning a terminal is a
+one-line edit here instead of moving elements between files.
+
+`sections` is keyed by section order exactly like a class file's
+[`sections`](#sections-goldor-only) (`"0"` = always visible; the section gate applies). Each
+section can list:
+
+| Key | Shape | Meaning |
+|---|---|---|
+| `terminals`, `devices`, `levers` | [spot](#spots) fields + `classes` | An objective waypoint; drawn only for the classes listed in `classes`. An empty/missing `classes` means **nobody sees it** until assigned. The three keys are equivalent groupings — use whichever matches the object. |
+| `paths` | [path](#paths) fields + `classes` | An approach chevron ribbon, drawn only for its `classes`. |
+| `labels` | [label](#labels) fields | Shared in-world text, shown to **every** class. |
+
+Objectives are walked section by section (numeric order), so each class's tracer chain follows the
+fight; unknown class names warn in the log and are dropped.
+
+The dashboard's **Goldor** category visualizes this file: a progression line split into the four
+sections, each section's terminals drawn as numbered squares in the assigned class's currently
+picked waypoint color, its devices/levers as a tree list beneath the section number (unassigned
+objectives gray), and a class-color legend underneath. **Edit** switches the panel into edit mode —
+clicking a square cycles that objective class-to-class — and **Save** writes the new `classes`
+lists back into this file. Presets can rewrite the assignments too, via their
+[`goldor` block](#presets-shareable-classes-setups).
+
+```jsonc
+{
+  "sections": {
+    "0": { "labels": [ { "text": "CORE", "pos": [58, 122, 122] } ] },
+    "1": {
+      "terminals": [ { "label": "Terminal 4", "pos": [90, 122, 101], "classes": ["Mage"] } ],
+      "levers":    [ { "label": "Left lever", "pos": [106, 124, 113], "classes": ["Archer"] } ],
+      "paths":     [ { "classes": ["Tank"], "points": [[110, 119, 79], [110, 113, 73]] } ]
+    }
+  }
+}
+```
+
+(A class file can still carry extra `BOSS_GOLDOR` content of its own — anything here is overlaid on
+top. Route content like Early Enter 2 or Coring stays in [`routes.json`](#routesjson-routes).)
+
+## `countdowns.json` (HUD countdown widgets)
+
+Defines **countdown HUD widgets** without a rebuild: each top-level key is one widget, holding a
+`countdown` object. The widget shows `TEXT: 9.4s` counting down, color-coded by time left (green >
+66%, yellow > 33%, else red), and stays hidden until its countdown starts. The **key is the widget
+id**: its position is saved under it (drag it in `/pa hud`, where every entry appears
+automatically), so renaming a key forgets its saved position.
+
+```jsonc
+{
+  "ee2": {
+    "countdown": { "text": "EARLY ENTER 2", "time": 10, "type": "seconds",
+                   "startWhen": "TERMINALS", "route": "earlyEnter2" }
+  },
+  "thunder": {
+    "countdown": { "text": "THUNDER", "time": 28, "type": "seconds", "startWhen": "STORM" }
+  }
+}
+```
+
+A db-block connects to a countdown by writing its key in
+[`followsCountdown`](#dbblocks) — the block's tint then follows that countdown's state.
+
+### `countdown`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `time` | number | The duration, in the unit set by `type`. Fractional is fine (`4.75`). |
+| `text` | string | The label drawn next to the seconds counting down. Defaults to the key. |
+| `type` | `"seconds"` (default) or `"tick"` | The unit of `time`: real seconds (20 server ticks each) or raw server ticks. Either way the countdown is decremented once per **server** tick, so it stays in lockstep with the server clock even when its TPS dips. |
+| `startWhen` | string | The phase that starts (and restarts) it — one of the values below. |
+| `route` | string, optional | A [`routes.json`](#routesjson-routes) route key: the widget then shows only while the local class has that route's dashboard toggle on. The countdown itself still runs (a `followsCountdown` db-block keeps working); only the widget is gated. |
+
+### `startWhen` phases
+
+Every phase a countdown can start from. These are the boundaries Odin's **Time Split** module uses,
+so they are finer-grained than the class-file phase keys in one spot: the Goldor phase is split into
+`TERMINALS` (the phase opens) and `GOLDOR` (terminals done, core opening).
+
+| Value | Starts when | Chat trigger | Also accepted |
+|---|---|---|---|
+| `DUNGEON_START` | the run begins | Mort greets the party as the entrance opens | `START` |
+| `MAXOR` | Maxor's phase begins | first `[BOSS] Maxor:` line | `BOSS_MAXOR` |
+| `STORM` | Storm's phase begins | `[BOSS] Storm: Pathetic Maxor, just like expected.` | `BOSS_STORM` |
+| `TERMINALS` | Goldor terminals begin | `[BOSS] Goldor: Who dares trespass into my domain?` | `TERMS`, `BOSS_GOLDOR` |
+| `GOLDOR` | terminals done | `The Core entrance is opening!` | `CORE_OPENING`, `CORE` |
+| `NECRON` | Necron's phase begins | first `[BOSS] Necron:` line | `BOSS_NECRON` |
+| `DRAGONS` | the M7 dragons spawn | `[BOSS] Necron: All this for nothing` / Wither King | `WITHER_KING`, `BOSS_DRAGONS` |
+
+Values are case-insensitive. An unknown `startWhen`, a missing `countdown` object, or a
+non-positive `time` drops the entry with a warning in the log.
+
+The bundled default defines `ee2` (10s from the terminals opening, gated by the `earlyEnter2`
+route, followed by its db-block) and `thunder` (28s from Storm's spawn to the Thunder Strike).
+Only PY stays built in — it starts on a mid-phase boss shout rather than a phase, which
+`startWhen` can't express.
 
 ## `guide.json` (Guide-widget text)
 
@@ -319,9 +447,45 @@ restores it on the next reload. The bundled default lists every supported key wi
 | `colors` | `#RRGGBB` (opaque) or `#AARRGGBB` hex strings |
 | `layout` | GUI-scaled pixels (`fontSize` may be fractional) |
 
+## Presets (shareable Classes setups)
+
+The dashboard's **Presets** category lists every `.json` in **`config/peekaddons/presets/`** — one
+file per preset, shown by its `title` and `author` with an **Apply** button. Applying replaces the
+Classes state per class the preset mentions (enable, waypoint color, boss toggles, route toggles);
+classes it doesn't mention are left untouched. Files dropped into the folder appear the next time
+the category is opened — no reload needed.
+
+Make one with **`/pa preset export <title>`** (writes your current class setup, authored under your
+IGN), or by hand — each class block is exactly the shape of a `config/<class>_config.json`:
+
+```jsonc
+{
+  "title": "EE2 speedrun",
+  "author": "Steve",
+  "classes": {
+    "MAGE":   { "enabled": true, "color": "AQUA",  "hiddenPhases": [], "enabledRoutes": ["earlyEnter2"] },
+    "ARCHER": { "enabled": true, "color": "GREEN", "hiddenPhases": ["BOSS_MAXOR"], "enabledRoutes": ["leftBonzoJump"] }
+  }
+}
+```
+
+A preset may also carry a **`goldor`** block — section order → objective label → class name(s) —
+which rewrites the matching `classes` lists in [`goldor.json`](#goldorjson-terminal-phase-assignments)
+when applied. Exports include your current assignments automatically:
+
+```jsonc
+"goldor": { "1": { "Terminal 3": "Healer", "Right lever": ["Archer"] } }
+```
+
+Names are forgiving (case-insensitive, usual aliases): classes accept `"mage"`, colors the name or
+label, phases the short or full key (`"MAXOR"`/`"BOSS_MAXOR"`), routes any routes.json key or alias
+ignoring `_`/`-`/spaces (`"earlyEnter2"`/`"EARLY_ENTER_2"`/`"ee2"`; the older `enabledMechanics`
+list key still loads). Anything unknown is skipped with a log warning instead of failing the whole
+preset.
+
 Color keys: `screenDim`, `windowBg`, `titleBarBg`, `sidebarBg`, `panelBg`, `topbarBg`, `rowBg`,
 `rowBgHover`, `headerBg`, `accent`, `accentDim`, `text`, `textMuted`, `toggleOff`, `toggleKnob`,
-`divider`, `closeHover`, `treeLine`, `watermark`.
+`divider`, `treeLine`, `watermark`.
 
 Layout keys: `panelWidth`, `panelHeight`, `titleHeight`, `sidebarWidth`, `topbarHeight`, `rowStep`,
 `headerHeight`, `headerGap`, `calloutLabelWidth`, `treeIndent`, `cornerRadius` (0 = sharp),

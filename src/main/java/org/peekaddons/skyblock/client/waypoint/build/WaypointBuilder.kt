@@ -41,7 +41,7 @@ object WaypointBuilder {
         val color = ARGB.opaque(config.color.argb())
         val waypoints = ArrayList<Waypoint>(routes.spots.size)
         for (spot in routes.spots) {
-            if (!elementVisible(spot, config, sections, dungeonClass, phase)) continue
+            if (!elementVisible(spot, config, sections, phase)) continue
             if (spot.visibleAt(elapsedSec)) {
                 waypoints.add(spot.toWaypoint(color))
             }
@@ -58,14 +58,17 @@ object WaypointBuilder {
         val color = ARGB.opaque(config.color.argb())
         val ribbons = ArrayList<PathRibbon>(routes.paths.size)
         for (path in routes.paths) {
-            if (elementVisible(path, config, sections, dungeonClass, phase)) {
+            if (elementVisible(path, config, sections, phase)) {
                 ribbons.add(PathRibbon(path.points, color))
             }
         }
         return ribbons
     }
 
-    /** Every route ribbon across all class phases for the `/pa dev` preview (gates bypassed like spots). */
+    /**
+     * Every route ribbon across all class phases for the `/pa dev` preview. The dungeon/section/time gates
+     * are bypassed, but the per-class route toggles still apply — the preview is how you check a toggle.
+     */
     @JvmStatic
     fun pathsForPreview(config: PeekConfig, filter: DungeonClass?): List<PathRibbon> {
         val ribbons = ArrayList<PathRibbon>()
@@ -76,7 +79,9 @@ object WaypointBuilder {
             for ((phase, phaseRoutes) in routes.phases) {
                 if (!classConfig.phaseVisible(phase)) continue
                 for (path in phaseRoutes.paths) {
-                    ribbons.add(PathRibbon(path.points, color))
+                    if (elementVisible(path, classConfig, null, phase)) {
+                        ribbons.add(PathRibbon(path.points, color))
+                    }
                 }
             }
         }
@@ -85,23 +90,25 @@ object WaypointBuilder {
 
     /**
      * The shared visibility gate for a compiled element (spot, path, db-block group, label): hidden while its
-     * Goldor section is not current, when its mechanic's route (`routes.json`) isn't assigned to this class
-     * in this phase, or when the class has the route toggled off in the dashboard. `sections == null` ignores
-     * the section gate; `config == null` (the `/pa dev` preview) bypasses the route + toggle gates.
+     * Goldor section is not current, when its route (`routes.json`) doesn't belong in this phase, or when
+     * the class has the route toggled off in the dashboard (the toggle is the only per-class gate —
+     * any class may run any route, and the `/pa dev` preview honors it too, so toggling is visible there).
+     * `sections == null` ignores the section gate; `config == null` bypasses the route + toggle gates.
      */
     @JvmStatic
     fun elementVisible(element: RouteData.Gated, config: ClassConfig?, sections: GoldorSections?,
-                       dungeonClass: DungeonClass, phase: DungeonPhase): Boolean {
+                       phase: DungeonPhase): Boolean {
         if (sections != null && !sections.isVisible(element.sectionOrder)) return false
-        val mechanic = element.mechanic ?: return true
+        val route = element.route ?: return true
         if (config == null) return true
-        if (!RouteData.routeActive(mechanic, dungeonClass, phase)) return false
-        return config.mechanicEnabled(mechanic)
+        if (!RouteData.routeActive(route, phase)) return false
+        return config.routeEnabled(route)
     }
 
     /**
      * Static route waypoints (time windows ignored) grouped by (class, phase), for the `/pa dev` preview only —
      * labels are class-prefixed so overlapping routes can be told apart. `filter` restricts to one class.
+     * The per-class route toggles still apply, so toggling a route in the dashboard is visible here.
      */
     @JvmStatic
     fun allForPreview(config: PeekConfig, filter: DungeonClass?): List<PreviewGroup> {
@@ -112,10 +119,10 @@ object WaypointBuilder {
             val color = ARGB.opaque(classConfig.color.argb())
             for ((phase, phaseRoutes) in routes.phases) {
                 if (!classConfig.phaseVisible(phase)) continue
-                val waypoints = phaseRoutes.spots.map { spot ->
-                    spot.toWaypoint(color, dungeonClass.displayName() + ": " + spot.label)
-                }
-                groups.add(PreviewGroup(phase, waypoints))
+                val waypoints = phaseRoutes.spots
+                    .filter { elementVisible(it, classConfig, null, phase) }
+                    .map { spot -> spot.toWaypoint(color, dungeonClass.displayName() + ": " + spot.label) }
+                if (waypoints.isNotEmpty()) groups.add(PreviewGroup(phase, waypoints))
             }
         }
         return groups

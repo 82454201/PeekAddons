@@ -62,13 +62,6 @@ object ScoreboardParser {
         return DungeonFloor.UNKNOWN
     }
 
-    /** True if any sidebar line contains the given text (case-insensitive). */
-    @JvmStatic
-    fun anyLineContains(needle: String): Boolean {
-        val lower = needle.lowercase()
-        return lines().any { it.lowercase().contains(lower) }
-    }
-
     private fun sidebarObjective(): Objective? {
         val level = Minecraft.getInstance().level ?: return null
         return level.scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR)

@@ -1,12 +1,7 @@
 {
   "earlyEnter2": {
-    "classes": [
-      "Archer",
-      "Mage"
-    ],
-    "bosses": [
-      "GOLDOR"
-    ],
+    "aliases": ["ee2"],
+    "bosses": ["GOLDOR"],
     "sections": {
       "1": {
         "spots": [
@@ -33,24 +28,96 @@
               122,
               124
             ],
-            "followsCountdown": true
+            "followsCountdown": "ee2"
           }
         ]
       }
     }
   },
   "earlyEnter3": {
-    "classes": [],
+    "aliases": ["ee3"],
     "bosses": [
       "GOLDOR"
     ]
   },
   "coring": {
-    "classes": [
-      "Mage"
-    ],
+    "aliases": ["core"],
     "bosses": [
       "GOLDOR"
+    ],
+    "sections": {
+      "2": {
+        "labels": [
+          { "text": "CORE", "pos": [58, 122, 122] }
+        ],
+        "dbBlocks": [
+          { "from": [58, 120, 122], "to": [58, 121, 117] }
+        ]
+      }
+    }
+  },
+  "leftBonzoJump": {
+    "aliases": ["leftBonzo"],
+    "bosses": ["MAXOR"],
+    "defaultOn": false,
+    "spots": [
+      { "label": "Left lava pool", "pos": [86, 220, 31], "tracer": true, "icon": "JUMP_BOOST" },
+      { "label": "Left Bonzo jump", "pos": [87, 243, 30], "tracer": true, "icon": "BLAZE_ROD",
+        "trigger": { "guide": "bonzoJump" } },
+      { "label": "Left crystal", "pos": [82, 238, 51], "tracer": true },
+      { "label": "Left podium", "pos": [94, 224, 41], "tracer": true }
+    ],
+    "paths": [
+      { "points": [[87, 243, 30], [82, 238, 51]] }
     ]
-  }
+  },
+  "rightBonzoJump": {
+    "aliases": ["rightBonzo"],
+    "bosses": ["MAXOR"],
+    "defaultOn": false,
+    "spots": [
+      { "label": "Right lava pool", "pos": [60, 220, 31], "tracer": true, "icon": "JUMP_BOOST" },
+      { "label": "Right Bonzo jump", "pos": [59, 243, 30], "tracer": true, "icon": "BLAZE_ROD",
+        "trigger": { "guide": "bonzoJump" } },
+      { "label": "Right crystal", "pos": [64, 238, 51], "tracer": true },
+      { "label": "Right podium", "pos": [52, 224, 41], "tracer": true }
+    ],
+    "paths": [
+      { "points": [[59, 243, 30], [64, 238, 51]] }
+    ]
+  },
+  "leftJerrychine": {
+    "aliases": ["leftJerry"],
+    "bosses": ["MAXOR"],
+    "defaultOn": false
+  },
+  "rightJerrychine": {
+    "aliases": ["rightJerry"],
+    "bosses": ["MAXOR"],
+    "defaultOn": false
+  },
+  "leftSpringBoots": {
+    "bosses": ["MAXOR"],
+    "defaultOn": false,
+    "spots": [
+      { "label": "Left Spring Boots Jump","pos": [82,221,46], "tracer": true, "icon": "JUMP_BOOST"},
+      { "label": "Left crystal", "pos": [82, 238, 51], "tracer": true },
+      { "label": "Left podium", "pos": [94, 224, 41], "tracer": true }
+    ],
+    "paths": [
+      { "points": [[82,223,46], [82,237,48]] }
+    ]
+  },
+  "rightSpringBoots": {
+    "bosses": ["MAXOR"],
+    "defaultOn": false,
+    "spots": [
+      { "label": "Right Spring Boots Jump","pos": [64,223,46], "tracer": true, "icon": "JUMP_BOOST"},
+      { "label": "Right crystal", "pos": [64, 238, 51], "tracer": true },
+      { "label": "Right podium", "pos": [52, 224, 41], "tracer": true }
+    ],
+    "paths": [
+      { "points": [[64,223,46], [64,237,48]] }
+    ]
+    }
 }

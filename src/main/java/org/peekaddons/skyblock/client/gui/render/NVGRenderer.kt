@@ -7,19 +7,16 @@ import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_LEFT
 import org.lwjgl.nanovg.NanoVG.NVG_ALIGN_TOP
 import org.lwjgl.nanovg.NanoVG.nvgBeginFrame
 import org.lwjgl.nanovg.NanoVG.nvgBeginPath
-import org.lwjgl.nanovg.NanoVG.nvgCircle
 import org.lwjgl.nanovg.NanoVG.nvgCreateFontMem
 import org.lwjgl.nanovg.NanoVG.nvgCreateImageMem
 import org.lwjgl.nanovg.NanoVG.nvgFillPaint
 import org.lwjgl.nanovg.NanoVG.nvgImagePattern
+import org.lwjgl.nanovg.NanoVG.nvgLinearGradient
 import org.lwjgl.nanovg.NanoVG.nvgEndFrame
 import org.lwjgl.nanovg.NanoVG.nvgFill
 import org.lwjgl.nanovg.NanoVG.nvgFillColor
 import org.lwjgl.nanovg.NanoVG.nvgFontFaceId
 import org.lwjgl.nanovg.NanoVG.nvgFontSize
-import org.lwjgl.nanovg.NanoVG.nvgGlobalAlpha
-import org.lwjgl.nanovg.NanoVG.nvgLineTo
-import org.lwjgl.nanovg.NanoVG.nvgMoveTo
 import org.lwjgl.nanovg.NanoVG.nvgRGBA
 import org.lwjgl.nanovg.NanoVG.nvgRect
 import org.lwjgl.nanovg.NanoVG.nvgResetScissor
@@ -28,13 +25,9 @@ import org.lwjgl.nanovg.NanoVG.nvgRoundedRect
 import org.lwjgl.nanovg.NanoVG.nvgSave
 import org.lwjgl.nanovg.NanoVG.nvgScale
 import org.lwjgl.nanovg.NanoVG.nvgScissor
-import org.lwjgl.nanovg.NanoVG.nvgStroke
-import org.lwjgl.nanovg.NanoVG.nvgStrokeColor
-import org.lwjgl.nanovg.NanoVG.nvgStrokeWidth
 import org.lwjgl.nanovg.NanoVG.nvgText
 import org.lwjgl.nanovg.NanoVG.nvgTextAlign
 import org.lwjgl.nanovg.NanoVG.nvgTextBounds
-import org.lwjgl.nanovg.NanoVG.nvgTranslate
 import org.lwjgl.nanovg.NanoVGGL3.NVG_ANTIALIAS
 import org.lwjgl.nanovg.NanoVGGL3.NVG_STENCIL_STROKES
 import org.lwjgl.nanovg.NanoVGGL3.nvgCreate
@@ -58,6 +51,7 @@ object NVGRenderer {
     private val BOUNDS = FloatArray(4)
 
     private val COLOR: NVGColor = NVGColor.malloc()
+    private val COLOR2: NVGColor = NVGColor.malloc()
     private val PAINT: NVGPaint = NVGPaint.malloc()
     private val SCISSORS = ArrayDeque<FloatArray>()
 
@@ -122,10 +116,6 @@ object NVGRenderer {
 
     @JvmStatic fun scale(x: Float, y: Float) = nvgScale(vg, x, y)
 
-    @JvmStatic fun translate(x: Float, y: Float) = nvgTranslate(vg, x, y)
-
-    @JvmStatic fun globalAlpha(alpha: Float) = nvgGlobalAlpha(vg, alpha.coerceIn(0f, 1f))
-
     @JvmStatic
     fun pushScissor(x: Float, y: Float, w: Float, h: Float) {
         SCISSORS.push(floatArrayOf(x, y, w, h))
@@ -162,34 +152,15 @@ object NVGRenderer {
         nvgFill(vg)
     }
 
-    /** Rounded outline. */
+    /** Filled rectangle with a vertical linear gradient: `argbTop` at `y` blending to `argbBottom` at `y+h`. */
     @JvmStatic
-    fun hollowRect(x: Float, y: Float, w: Float, h: Float, thickness: Float, argb: Int, radius: Float) {
+    fun gradientRectV(x: Float, y: Float, w: Float, h: Float, argbTop: Int, argbBottom: Int) {
+        color(argbTop, COLOR)
+        color(argbBottom, COLOR2)
+        nvgLinearGradient(vg, x, y, x, y + h, COLOR, COLOR2, PAINT)
         nvgBeginPath(vg)
-        nvgRoundedRect(vg, x, y, w, h, radius)
-        nvgStrokeWidth(vg, thickness)
-        color(argb)
-        nvgStrokeColor(vg, COLOR)
-        nvgStroke(vg)
-    }
-
-    @JvmStatic
-    fun line(x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float, argb: Int) {
-        nvgBeginPath(vg)
-        nvgMoveTo(vg, x1, y1)
-        nvgLineTo(vg, x2, y2)
-        nvgStrokeWidth(vg, thickness)
-        color(argb)
-        nvgStrokeColor(vg, COLOR)
-        nvgStroke(vg)
-    }
-
-    @JvmStatic
-    fun circle(x: Float, y: Float, radius: Float, argb: Int) {
-        nvgBeginPath(vg)
-        nvgCircle(vg, x, y, radius)
-        color(argb)
-        nvgFillColor(vg, COLOR)
+        nvgRect(vg, x, y, w, h)
+        nvgFillPaint(vg, PAINT)
         nvgFill(vg)
     }
 
@@ -243,13 +214,13 @@ object NVGRenderer {
 
     // --- internals --------------------------------------------------------
 
-    private fun color(argb: Int) {
+    private fun color(argb: Int, into: NVGColor = COLOR) {
         nvgRGBA(
             ((argb shr 16) and 0xFF).toByte(),
             ((argb shr 8) and 0xFF).toByte(),
             (argb and 0xFF).toByte(),
             ((argb ushr 24) and 0xFF).toByte(),
-            COLOR,
+            into,
         )
     }
 

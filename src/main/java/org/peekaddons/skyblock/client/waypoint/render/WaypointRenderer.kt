@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * client tick are drawn by `LevelRenderer` every frame until the next tick. So this engine is a tick
  * listener — each tick it asks [WaypointBuilder] for the active set and emits a box, an optional beam, and a
  * distance-labeled billboard for each, all `alwaysOnTop`. For the path-like phases (Maxor, Storm, Necron) it
- * also draws a **tracer chain** linking each phase's spots in order (isolated per phase).
+ * also draws a **tracer chain** linking each phase's spots in order (isolated per phase and per route).
  */
 class WaypointRenderer(private val dungeon: DungeonState) {
 
@@ -47,7 +47,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     private val firedCallouts = HashSet<String>()
 
     /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
-    private val insideTriggerLabels = HashSet<String>()
+    private var insideTriggerLabels = HashSet<String>()
+
+    /** Scratch set swapped with [insideTriggerLabels] each evaluation, so no per-tick allocation. */
+    private var insideScratch = HashSet<String>()
 
     /** Tracks which Goldor section doors are open, gating sectioned waypoints/labels/db-blocks. */
     private val goldorSections = GoldorSections()
@@ -164,7 +167,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
      */
     private fun evaluateTriggers(client: Minecraft, triggerable: List<Waypoint>) {
         val playerBox = client.player!!.boundingBox
-        val stillInside = HashSet<String>()
+        val stillInside = insideScratch
+        stillInside.clear()
         for (waypoint in triggerable) {
             val trigger = waypoint.trigger ?: continue
             if (!waypoint.box.intersects(playerBox)) continue
@@ -182,8 +186,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
                 }
             }
         }
-        insideTriggerLabels.clear()
-        insideTriggerLabels.addAll(stillInside)
+        insideScratch = insideTriggerLabels
+        insideTriggerLabels = stillInside
     }
 
     /**
@@ -247,7 +251,11 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (chain) emitChain(waypoints)
     }
 
-    /** A tracer chain: a line from each waypoint to the next, using the configured thickness + opacity. */
+    /**
+     * A tracer chain: a line from each waypoint to the next, using the configured thickness + opacity.
+     * Chains stay inside one route — a line is never drawn between waypoints of different routes (or
+     * between a route's waypoints and the class's own untagged ones).
+     */
     private fun emitChain(waypoints: List<Waypoint>) {
         if (waypoints.size < 2) return
         val config = PeekConfig.get()
@@ -257,6 +265,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             val from = waypoints[i]
             val to = waypoints[i + 1]
             if (!from.tracer || !to.tracer) continue // tracer:false neither gives nor receives a chain line
+            if (from.route != to.route) continue // chains never cross routes
             val color = ARGB.multiplyAlpha(ARGB.opaque(from.color), alpha)
             Gizmos.line(from.connectPoint, to.connectPoint, color, width).setAlwaysOnTop()
         }

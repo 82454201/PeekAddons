@@ -21,9 +21,6 @@ object DungeonTriggers {
         "starting in 1 second", // tail of the pre-start countdown
     )
 
-    /** Appears in the chat/scoreboard when the boss room loads. */
-    const val BOSS_ROOM_HINT = "[BOSS]"
-
     /** Run completion — boss defeated / loot chest available. */
     @JvmField
     val DUNGEON_COMPLETE = lower("Defeated", "Master Mode Catacombs", "EXTRA STATS")
@@ -35,6 +32,12 @@ object DungeonTriggers {
     @JvmField val PHASE_GOLDOR = lower("[BOSS] Goldor:", "trespass into my domain")
     @JvmField val PHASE_NECRON = lower("[BOSS] Necron:", "I have been freed")
     @JvmField val PHASE_DRAGONS = lower("[BOSS] Necron: All this for nothing", "[BOSS] Wither King:")
+
+    /**
+     * Storm's spawn line, the STORM countdown opener. Fired directly (not just via the phase change) so a
+     * wipe restart — which re-speaks the line without changing the phase — re-arms the countdowns.
+     */
+    const val STORM_SPAWN = "pathetic maxor, just like expected"
 
     // --- Section-progression cues (Goldor) ---------------------------------
     // Hypixel destroys the gate between sections the moment a section is fully cleared and announces it — that

@@ -52,9 +52,6 @@ interface Marker {
             return if (wide) Vec3(b.center.x, b.minY, b.center.z) else b.center
         }
 
-    /** Whether this marker carries an [icon] sprite to draw as a HUD overlay. */
-    val hasIcon: Boolean get() = icon != null
-
     /** A sprite drawn at a marker: its texture and the texture's native (square) pixel size. */
     data class Icon(val texture: Identifier, val size: Int)
 

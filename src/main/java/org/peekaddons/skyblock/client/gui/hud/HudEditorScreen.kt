@@ -36,11 +36,12 @@ class HudEditorScreen : Screen(Component.literal("HUD Editor")) {
         for (widget in Hud.widgets()) {
             val b = bounds(widget, font)
             val hover = widget === dragging || contains(b, mouseX, mouseY)
-            val cx = Hud.centerX(widget, width)
-            val cy = Hud.centerY(widget, height)
+            val pos = Hud.position(widget)
+            val cx = Math.round(pos.x * width)
+            val cy = Math.round(pos.y * height)
             graphics.fill(b[0], b[1], b[2], b[3], BOX_BG)
             border(graphics, b[0], b[1], b[2], b[3], if (hover) BORDER_HOVER else BORDER)
-            Hud.drawCentered(graphics, font, widget.sampleText(), cx, cy, Hud.position(widget).scale, widget.color())
+            Hud.drawCentered(graphics, font, widget.sampleText(), cx, cy, pos.scale, widget.color())
 
             // Name tag above the box, so the user can tell the widgets apart.
             val name = widget.name
@@ -54,11 +55,11 @@ class HudEditorScreen : Screen(Component.literal("HUD Editor")) {
 
     /** Screen-space box {x0,y0,x1,y1} around a widget's scaled sample text plus padding. */
     private fun bounds(widget: Widget, font: Font): IntArray {
-        val scale = Hud.position(widget).scale
-        val cx = Hud.centerX(widget, width)
-        val cy = Hud.centerY(widget, height)
-        val halfW = Math.round(font.width(widget.sampleText()) * scale / 2f) + PAD
-        val halfH = Math.round(font.lineHeight * scale / 2f) + PAD
+        val pos = Hud.position(widget)
+        val cx = Math.round(pos.x * width)
+        val cy = Math.round(pos.y * height)
+        val halfW = Math.round(font.width(widget.sampleText()) * pos.scale / 2f) + PAD
+        val halfH = Math.round(font.lineHeight * pos.scale / 2f) + PAD
         return intArrayOf(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
     }
 
@@ -68,9 +69,10 @@ class HudEditorScreen : Screen(Component.literal("HUD Editor")) {
         val font = font()
         for (widget in Hud.widgets()) {
             if (contains(bounds(widget, font), mx, my)) {
+                val pos = Hud.position(widget)
                 dragging = widget
-                dragOffsetX = mx - Hud.centerX(widget, width)
-                dragOffsetY = my - Hud.centerY(widget, height)
+                dragOffsetX = mx - Math.round(pos.x * width)
+                dragOffsetY = my - Math.round(pos.y * height)
                 return true
             }
         }
@@ -84,7 +86,6 @@ class HudEditorScreen : Screen(Component.literal("HUD Editor")) {
                 if (contains(bounds(widget, font), mouseX.toInt(), mouseY.toInt())) {
                     val pos = Hud.position(widget)
                     pos.scale = clampScale(pos.scale + if (scrollY > 0) SCALE_STEP else -SCALE_STEP)
-                    PeekConfig.get().save()
                     return true
                 }
             }
@@ -108,15 +109,16 @@ class HudEditorScreen : Screen(Component.literal("HUD Editor")) {
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
         if (dragging != null) {
             dragging = null
-            PeekConfig.get().save()
             return true
         }
         return super.mouseReleased(event)
     }
 
-    override fun onClose() {
+    // Edits accumulate in memory; one save when the screen goes away. removed() also fires when another
+    // screen replaces this one without onClose, so nothing is lost either way.
+    override fun removed() {
         PeekConfig.get().save()
-        super.onClose()
+        super.removed()
     }
 
     companion object {

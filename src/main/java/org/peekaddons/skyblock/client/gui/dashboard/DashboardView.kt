@@ -3,7 +3,10 @@ package org.peekaddons.skyblock.client.gui.dashboard
 import org.lwjgl.glfw.GLFW
 import org.peekaddons.skyblock.client.callout.Callouts
 import org.peekaddons.skyblock.client.config.PeekConfig
+import org.peekaddons.skyblock.client.config.Presets
+import org.peekaddons.skyblock.client.data.JSONDataLoader
 import org.peekaddons.skyblock.client.data.RouteData
+import org.peekaddons.skyblock.client.data.RouteData.GoldorObjective
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.render.NVGRenderer
@@ -25,7 +28,7 @@ import java.util.Locale
 class DashboardView(private val requestClose: () -> Unit) {
 
     private enum class Category(val label: String) {
-        CLASSES("Classes"), CALLOUTS("Callouts"), SETTINGS("Settings"), ABOUT("About")
+        CLASSES("Classes"), CALLOUTS("Callouts"), GOLDOR("Goldor"), PRESETS("Presets"), SETTINGS("Settings"), ABOUT("About")
     }
 
     // --- item model (shared by draw + click across all categories) ---------
@@ -40,6 +43,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         val get: () -> Float, val set: (Float) -> Unit, val fmt: (Float) -> String,
     ) : Item
     private class CalloutItem(val entry: Callouts.Entry) : Item
+    private class PresetItem(val preset: Presets.Preset) : Item
     private class Placed(val item: Item, val rect: Rect)
 
     private var category = Category.CLASSES
@@ -48,12 +52,27 @@ class DashboardView(private val requestClose: () -> Unit) {
     /** The current panel's laid-out rows. Rebuilt on navigation and after edits, not per frame. */
     private var placed: List<Placed> = emptyList()
 
+    /** How far the panel body is scrolled down, in GUI px (0 = top). Reset on navigation. */
+    private var scroll = 0
+
+    /** How far [scroll] can go — content height beyond the body cutoff, 0 when everything fits. */
+    private var maxScroll = 0
+
     /** The slider row currently being dragged, or `null`. */
     private var draggingSlider: Placed? = null
 
     /** Spot label of the callout whose text field is being edited, or `null`; [editBuffer] holds the live text. */
     private var editingCallout: String? = null
     private var editBuffer = ""
+
+    /** File name of the preset applied most recently this session — its button reads "Applied". */
+    private var appliedPreset: String? = null
+
+    /** Whether the Goldor panel is in edit mode: squares cycle class on click, Save writes goldor.json. */
+    private var goldorEditing = false
+
+    /** Class reassignments picked in Goldor edit mode but not yet saved, keyed by overview objective. */
+    private val goldorPending = HashMap<GoldorObjective, DungeonClass>()
 
     private var width = 0
     private var height = 0
@@ -74,15 +93,25 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     // --- item model construction --------------------------------------------
 
-    /** Recomputes the current category's items + layout (called on navigation and after edits). */
+    /** Recomputes the current category's items + layout (called on navigation, scroll, and after edits). */
     private fun rebuild() {
+        goldorModel = null // panel geometry may have changed (resize); the data check re-caches otherwise
         val items = when (category) {
             Category.CLASSES -> classItems()
             Category.CALLOUTS -> calloutItems()
+            Category.GOLDOR -> emptyList() // custom-drawn (the progression line), no item rows
+            Category.PRESETS -> presetItems()
             Category.SETTINGS -> settingsItems()
             Category.ABOUT -> emptyList()
         }
         placed = layout(items)
+        // Clamp the scroll to the content: rows past the cutoff (right above the watermark) can scroll up.
+        val contentBottom = (placed.lastOrNull()?.rect?.bottom ?: 0) + scroll
+        maxScroll = maxOf(0, contentBottom + 8 - bodyCutoff())
+        if (scroll > maxScroll) {
+            scroll = maxScroll
+            placed = layout(items)
+        }
     }
 
     /** The class panel's rows for the current class, grouped into sections. */
@@ -98,15 +127,14 @@ class DashboardView(private val requestClose: () -> Unit) {
         }
         items.add(CycleItem("Waypoint color", { cfg.color.label() }, { cfg.color.argb() }, { cfg.color = cfg.color.next() }))
 
-        // Per-class routes: a switch for every route routes.json assigns to this class (plus any
-        // ungoverned mechanic its own JSON still tags), in enum order for a stable list.
-        val mechanics = RouteData.dashboardRoutes(classTab)
-        if (mechanics.isNotEmpty()) {
+        // Per-class routes: a switch for every routes.json route, in file order — any class may try any route.
+        val routes = RouteData.routes()
+        if (routes.isNotEmpty()) {
             items.add(HeaderItem("Routes"))
-            for (mechanic in mechanics) {
-                items.add(ToggleItem(mechanic.displayName(),
-                    { cfg.mechanicEnabled(mechanic) },
-                    { cfg.setMechanicEnabled(mechanic, !cfg.mechanicEnabled(mechanic)) }))
+            for (route in routes) {
+                items.add(ToggleItem(route.displayName,
+                    { cfg.routeEnabled(route.id) },
+                    { cfg.setRouteEnabled(route.id, !cfg.routeEnabled(route.id)) }))
             }
         }
         return items
@@ -123,6 +151,18 @@ class DashboardView(private val requestClose: () -> Unit) {
             for (entry in entries) items.add(CalloutItem(entry))
         }
         return items
+    }
+
+    /** The Presets rows: one row per preset file in the presets folder, or a hint while it's empty. */
+    private fun presetItems(): List<Item> {
+        val presets = Presets.list()
+        if (presets.isEmpty()) {
+            return listOf(
+                NoteItem("No presets installed"),
+                NoteItem("Drop preset files into config/peekaddons/presets"),
+            )
+        }
+        return presets.map { PresetItem(it) }
     }
 
     /** The Settings rows: the path-arrow sliders plus the db-block color cycle. */
@@ -150,7 +190,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         val b = panelBody()
         val x = b.x + 14
         val w = b.w - 28
-        var y = b.y + 10
+        var y = b.y + 10 - scroll
         val out = ArrayList<Placed>(items.size)
         for (item in items) {
             if (item is HeaderItem) {
@@ -177,6 +217,12 @@ class DashboardView(private val requestClose: () -> Unit) {
     private fun panel() = Rect(left + Theme.SIDEBAR_W, top + Theme.TITLE_H, Theme.PANEL_W - Theme.SIDEBAR_W, Theme.PANEL_H - Theme.TITLE_H)
     private fun panelTopbar(): Rect { val p = panel(); return Rect(p.x, p.y, p.w, Theme.TOPBAR_H) }
     private fun panelBody(): Rect { val p = panel(); return Rect(p.x, p.y + Theme.TOPBAR_H, p.w, p.h - Theme.TOPBAR_H) }
+
+    /** Bottom edge of the scrollable row region: rows are clipped here — right above the class watermark. */
+    private fun bodyCutoff(): Int {
+        val b = panelBody()
+        return if (category == Category.CLASSES) b.bottom - Theme.WATERMARK_SIZE.toInt() - 10 else b.bottom - 8
+    }
 
     private fun categoryRect(i: Int): Rect { val s = sidebar(); return Rect(s.x + 8, s.y + 10 + i * 26, s.w - 16, 22) }
 
@@ -206,6 +252,13 @@ class DashboardView(private val requestClose: () -> Unit) {
         val x = row.x + Theme.CALLOUT_LABEL_W
         val w = maxOf(24, toggle.x - 10 - x)
         return Rect(x, row.y, w, row.h)
+    }
+
+    /** Right-aligned rect for a preset row's Apply button. */
+    private fun applyButtonRect(row: Rect): Rect {
+        val w = 44
+        val h = 18
+        return Rect(row.right - w, row.y + (row.h - h) / 2, w, h)
     }
 
     // --- NanoVG call wrappers (absorb Int→Float; Kotlin has no implicit widening) ---
@@ -291,6 +344,10 @@ class DashboardView(private val requestClose: () -> Unit) {
     }
 
     private fun drawBody() {
+        if (category == Category.GOLDOR) {
+            drawGoldor()
+            return
+        }
         if (category == Category.ABOUT) {
             val msg = category.label + " — coming soon"
             val b = panelBody()
@@ -299,6 +356,11 @@ class DashboardView(private val requestClose: () -> Unit) {
             return
         }
         if (category == Category.CLASSES) drawClassWatermark()
+
+        // Rows are clipped to the scroll region, which ends right above the watermark.
+        val b = panelBody()
+        val cutoff = bodyCutoff()
+        NVGRenderer.pushScissor(b.x.toFloat(), b.y.toFloat(), b.w.toFloat(), (cutoff - b.y).toFloat())
         drawTreeGuides() // under the rows, so hover/control fills paint over the line ends
         for (p in placed) {
             when (val item = p.item) {
@@ -308,8 +370,19 @@ class DashboardView(private val requestClose: () -> Unit) {
                 is CycleItem -> drawCycle(p.rect, item.label, item.value(), item.swatch())
                 is SliderItem -> drawSlider(p.rect, item)
                 is CalloutItem -> drawCallout(p.rect, item.entry)
+                is PresetItem -> drawPreset(p.rect, item.preset)
             }
         }
+        // Fade the rows into the panel toward each clipped edge that has more content beyond it.
+        val opaque = Theme.PANEL_BG
+        val clear = opaque and 0x00FFFFFF
+        if (scroll < maxScroll) {
+            NVGRenderer.gradientRectV(b.x.toFloat(), (cutoff - FADE_H).toFloat(), b.w.toFloat(), FADE_H.toFloat(), clear, opaque)
+        }
+        if (scroll > 0) {
+            NVGRenderer.gradientRectV(b.x.toFloat(), b.y.toFloat(), b.w.toFloat(), FADE_H.toFloat(), opaque, clear)
+        }
+        NVGRenderer.popScissor()
     }
 
     /**
@@ -349,6 +422,215 @@ class DashboardView(private val requestClose: () -> Unit) {
         ntext(name, b.right - w - 8, b.bottom - size - 6, size, Theme.WATERMARK)
     }
 
+    // --- Goldor overview (custom-drawn panel; draw and click share the [GoldorSquare] model) ---------
+
+    /** Shared Goldor overview geometry, recomputed cheaply so draw and click always agree. */
+    private class GoldorGeom(val x0: Float, val x1: Float, val segW: Float, val trackY: Float, val sections: Int)
+
+    /** One square in the Goldor overview: a terminal on the line, or a device/lever tree row. */
+    private class GoldorSquare(
+        val objective: GoldorObjective,
+        val x: Float, val y: Float, val size: Int,
+        /** Clickable width from [x]: the square itself, or square + label for tree rows. */
+        val clickW: Float,
+    ) {
+        fun contains(mx: Double, my: Double): Boolean =
+            mx >= x - 1 && mx <= x + clickW + 1 && my >= y - 1 && my <= y + size + 1
+    }
+
+    /** The cached Goldor layout: the data it was built from, its geometry, squares, and tree-guide quads. */
+    private class GoldorModel(
+        val objectives: List<GoldorObjective>,
+        val geom: GoldorGeom,
+        val squares: List<GoldorSquare>,
+        /** Tree guide segments as `{x, y, w, h}`, drawn in [Theme.TREE_LINE]. */
+        val guides: List<FloatArray>,
+    )
+
+    private var goldorModel: GoldorModel? = null
+
+    /**
+     * The current Goldor layout, or `null` when goldor.json has no objectives. Cached — colors are read live
+     * at draw time, but geometry only changes with the data (identity-checked) or the panel ([rebuild]
+     * invalidates), so draw and click share one model without re-laying-out per frame.
+     */
+    private fun goldorModel(): GoldorModel? {
+        val objectives = RouteData.goldorObjectives()
+        if (objectives.isEmpty()) return null
+        val cached = goldorModel
+        if (cached != null && cached.objectives === objectives) return cached
+        val geom = goldorGeom(objectives)
+        val squares = goldorSquares(geom, objectives)
+        // Tree guides: per section, a trunk drops from under the section number and branches to each row.
+        val guides = ArrayList<FloatArray>()
+        for (i in 1..geom.sections) {
+            val rows = squares.filter { it.objective.kind != GoldorObjective.Kind.TERMINAL && it.objective.sectionOrder == i }
+            if (rows.isEmpty()) continue
+            val trunkX = rows[0].x - 7
+            val top = geom.trackY + 16
+            guides.add(floatArrayOf(trunkX, top, 1f, rows.last().y + LEVER_SQ / 2f - top))
+            for (row in rows) {
+                guides.add(floatArrayOf(trunkX, row.y + LEVER_SQ / 2f, row.x - 2 - trunkX, 1f))
+            }
+        }
+        val model = GoldorModel(objectives, geom, squares, guides)
+        goldorModel = model
+        return model
+    }
+
+    private fun goldorGeom(objectives: List<GoldorObjective>): GoldorGeom {
+        val b = panelBody()
+        val sections = maxOf(4, objectives.maxOf { it.sectionOrder })
+        val x0 = (b.x + 18).toFloat()
+        val x1 = (b.right - 18).toFloat()
+        return GoldorGeom(x0, x1, (x1 - x0) / sections, b.y + b.h * 0.42f, sections)
+    }
+
+    /**
+     * Lays out every objective square: each section's terminals as a centered row above the line; its
+     * devices/levers as a tree list below the section number — rows left-aligned, the block centered.
+     */
+    private fun goldorSquares(g: GoldorGeom, objectives: List<GoldorObjective>): List<GoldorSquare> {
+        val out = ArrayList<GoldorSquare>(objectives.size)
+        for (i in 1..g.sections) {
+            val cx = g.x0 + (i - 0.5f) * g.segW
+            val terminals = objectives.filter { it.sectionOrder == i && it.kind == GoldorObjective.Kind.TERMINAL }
+            var x = cx - (terminals.size * TERM_SQ + (terminals.size - 1) * SQ_GAP) / 2f
+            for (terminal in terminals) {
+                out.add(GoldorSquare(terminal, x, g.trackY - 10 - TERM_SQ, TERM_SQ, TERM_SQ.toFloat()))
+                x += TERM_SQ + SQ_GAP
+            }
+            val lower = objectives.filter { it.sectionOrder == i && it.kind != GoldorObjective.Kind.TERMINAL }
+            if (lower.isEmpty()) continue
+            val blockW = lower.maxOf { LEVER_SQ + 4 + NVGRenderer.textWidth(it.label ?: "?", Theme.FONT) }
+            val blockX = cx - blockW / 2f
+            var y = g.trackY + 20
+            for (objective in lower) {
+                out.add(GoldorSquare(objective, blockX, y, LEVER_SQ, blockW))
+                y += TREE_STEP
+            }
+        }
+        return out
+    }
+
+    /** The Goldor panel's Edit/Save button, top-right inside the body. */
+    private fun goldorButtonRect(): Rect {
+        val b = panelBody()
+        return Rect(b.right - 14 - 44, b.y + 8, 44, 18)
+    }
+
+    /** An objective square's fill: its pending edit-mode class, else the assigned class's picked color. */
+    private fun goldorColor(objective: GoldorObjective): Int {
+        val cls = goldorPending[objective] ?: objective.classes.firstOrNull()
+        return if (cls != null) PeekConfig.get().forClass(cls).color.argb() else Theme.TOGGLE_OFF
+    }
+
+    /**
+     * The Goldor overview: the terminal phase as a progression line split into its (four) sections. Each
+     * section shows its goldor.json terminals as squares above the line — numbered from their labels and
+     * tinted the assigned class's currently picked waypoint color — and its devices/levers as a tree list
+     * beneath the section number; a class-color legend sits at the bottom, and unassigned objectives stay
+     * toggle-gray. The Edit button switches to edit mode (clicks cycle a square's class); Save writes the
+     * reassignments back into goldor.json.
+     */
+    private fun drawGoldor() {
+        val b = panelBody()
+        val model = goldorModel()
+        if (model == null) {
+            val msg = "No Goldor objectives (goldor.json)"
+            ntext(msg, b.x + (b.w - NVGRenderer.textWidth(msg, Theme.FONT)) / 2f, b.y + b.h / 2f - 4, Theme.FONT, Theme.TEXT_MUTED)
+            return
+        }
+        val g = model.geom
+
+        val button = goldorButtonRect()
+        nrect(button.x, button.y, button.w, button.h, if (goldorEditing) Theme.ACCENT else Theme.ROW_BG, Theme.CORNER_RADIUS)
+        textMid(if (goldorEditing) "Save" else "Edit",
+            button.x + (button.w - NVGRenderer.textWidth(if (goldorEditing) "Save" else "Edit", Theme.FONT)) / 2f,
+            button, if (goldorEditing) Theme.TEXT_ON_ACCENT else Theme.TEXT)
+        if (goldorEditing) {
+            textMid("Click a square to cycle its class", b.x + 14, button, Theme.TEXT_MUTED)
+        }
+
+        centeredText("Terminals", (g.x0 + g.x1) / 2f, g.trackY - 36f, Theme.TEXT_MUTED)
+
+        // The progression line itself, with a milestone node at each section boundary.
+        nrect(g.x0, g.trackY - 1, g.x1 - g.x0, 2, Theme.TOGGLE_OFF)
+        for (j in 0..g.sections) {
+            nrect(g.x0 + j * g.segW - 2.5f, g.trackY - 2.5f, 5, 5, Theme.TEXT_MUTED, Theme.CORNER_RADIUS)
+        }
+        for (i in 1..g.sections) {
+            centeredText(i.toString(), g.x0 + (i - 0.5f) * g.segW, g.trackY + 6f, Theme.TEXT_MUTED)
+        }
+
+        for (guide in model.guides) {
+            nrect(guide[0], guide[1], guide[2], guide[3], Theme.TREE_LINE)
+        }
+
+        for (sq in model.squares) {
+            nrect(sq.x, sq.y, sq.size, sq.size, goldorColor(sq.objective), Theme.CORNER_RADIUS)
+            if (sq.objective.kind == GoldorObjective.Kind.TERMINAL) {
+                val digits = sq.objective.label?.trim()?.takeLastWhile { it.isDigit() } ?: ""
+                if (digits.isNotEmpty() && digits.length <= 2) {
+                    centeredText(digits, sq.x + sq.size / 2f, sq.y + (sq.size - Theme.FONT) / 2f, Theme.WINDOW_BG)
+                }
+            } else {
+                ntext(sq.objective.label ?: "?", sq.x + sq.size + 4, sq.y + (sq.size - Theme.FONT) / 2f, Theme.FONT, Theme.TEXT)
+            }
+        }
+        drawGoldorLegend(b)
+    }
+
+    /** Handles a Goldor-panel click: the Edit/Save button always, square clicks while editing. */
+    private fun goldorClick(mx: Double, my: Double): Boolean {
+        val model = goldorModel() ?: return false
+        if (goldorButtonRect().contains(mx, my)) {
+            if (goldorEditing) saveGoldorEdits() else goldorEditing = true
+            return true
+        }
+        if (!goldorEditing) return false
+        for (sq in model.squares) {
+            if (!sq.contains(mx, my)) continue
+            if (sq.objective.label == null) return true // nothing to match in the file — not editable
+            val current = goldorPending[sq.objective] ?: sq.objective.classes.firstOrNull()
+            goldorPending[sq.objective] = CLASS_TABS[(CLASS_TABS.indexOf(current) + 1) % CLASS_TABS.size]
+            return true
+        }
+        return false
+    }
+
+    /** Writes the pending edit-mode reassignments into goldor.json (which reloads the data) and exits editing. */
+    private fun saveGoldorEdits() {
+        goldorEditing = false
+        if (goldorPending.isEmpty()) return
+        val changes = goldorPending.entries.map { (objective, cls) ->
+            JSONDataLoader.GoldorAssignment(
+                objective.sectionOrder, objective.kind.listKey, objective.label ?: "", listOf(cls.displayName()),
+            )
+        }
+        goldorPending.clear()
+        JSONDataLoader.updateGoldorAssignments(changes)
+    }
+
+    /** The legend mapping square colors to classes: a swatch in each class's current color + its name. */
+    private fun drawGoldorLegend(b: Rect) {
+        var total = 0f
+        for (c in CLASS_TABS) total += LEGEND_SW + 3 + NVGRenderer.textWidth(c.displayName(), Theme.FONT) + 12
+        total -= 12 // no gap after the last entry
+        var x = b.x + (b.w - total) / 2f
+        val y = (b.bottom - 20).toFloat()
+        for (c in CLASS_TABS) {
+            nrect(x, y, LEGEND_SW, LEGEND_SW, PeekConfig.get().forClass(c).color.argb(), Theme.CORNER_RADIUS)
+            x += LEGEND_SW + 3
+            ntext(c.displayName(), x, y + (LEGEND_SW - Theme.FONT) / 2f, Theme.FONT, Theme.TEXT_MUTED)
+            x += NVGRenderer.textWidth(c.displayName(), Theme.FONT) + 12
+        }
+    }
+
+    /** Draws `s` horizontally centered on `cx`, top edge at `y`. */
+    private fun centeredText(s: String, cx: Float, y: Float, color: Int) =
+        ntext(s, cx - NVGRenderer.textWidth(s, Theme.FONT) / 2f, y, Theme.FONT, color)
+
     /** The shared square switch: track + sliding square knob, drawn into `rect`. */
     private fun drawToggleControl(rect: Rect, on: Boolean) {
         nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, Theme.CORNER_RADIUS)
@@ -381,6 +663,34 @@ class DashboardView(private val requestClose: () -> Unit) {
 
         val on = !PeekConfig.get().callouts.disabled.contains(entry.label)
         drawToggleControl(toggleControlRect(row), on)
+    }
+
+    /** A preset row: its title + muted "by author" on the left, the Apply button (Applied once used) right. */
+    private fun drawPreset(row: Rect, preset: Presets.Preset) {
+        val button = applyButtonRect(row)
+        val maxW = (button.x - 10 - row.x).toFloat()
+        val title = ellipsize(preset.displayTitle(), maxW)
+        textMid(title, row.x, row, Theme.TEXT)
+        val author = preset.author
+        if (!author.isNullOrBlank()) {
+            val bylineX = row.x + NVGRenderer.textWidth(title, Theme.FONT) + 6
+            val byline = ellipsize("by ${author.trim()}", maxW - (bylineX - row.x))
+            if (byline.isNotEmpty()) textMid(byline, bylineX, row, Theme.TEXT_MUTED)
+        }
+        val applied = preset.fileName == appliedPreset
+        nrect(button.x, button.y, button.w, button.h, if (applied) Theme.ACCENT else Theme.ROW_BG, Theme.CORNER_RADIUS)
+        val label = if (applied) "Applied" else "Apply"
+        val textX = button.x + (button.w - NVGRenderer.textWidth(label, Theme.FONT)) / 2f
+        textMid(label, textX, button, if (applied) Theme.TEXT_ON_ACCENT else Theme.TEXT)
+    }
+
+    /** Truncates `s` with a trailing "..." so it fits `maxW` px at the theme font ("" if no room at all). */
+    private fun ellipsize(s: String, maxW: Float): String {
+        if (maxW <= 0) return ""
+        if (NVGRenderer.textWidth(s, Theme.FONT) <= maxW) return s
+        var end = s.length
+        while (end > 0 && NVGRenderer.textWidth(s.substring(0, end) + "...", Theme.FONT) > maxW) end--
+        return if (end == 0) "" else s.substring(0, end) + "..."
     }
 
     private fun drawCycle(row: Rect, label: String, value: String, swatch: Int) {
@@ -430,6 +740,12 @@ class DashboardView(private val requestClose: () -> Unit) {
             if (categoryRect(i).contains(mx, my)) {
                 commitEdit()
                 category = categories[i]
+                // Re-scan the preset folder on entry so freshly dropped files show without a reload.
+                if (category == Category.PRESETS) Presets.reload()
+                // Leaving the Goldor panel discards unsaved edit-mode reassignments.
+                goldorEditing = false
+                goldorPending.clear()
+                scroll = 0
                 rebuild()
                 return true
             }
@@ -438,11 +754,13 @@ class DashboardView(private val requestClose: () -> Unit) {
             for (i in CLASS_TABS.indices) {
                 if (classTabRect(i).contains(mx, my)) {
                     classTab = CLASS_TABS[i]
+                    scroll = 0
                     rebuild()
                     return true
                 }
             }
         }
+        if (category == Category.GOLDOR && goldorClick(mx, my)) return true
         if (clickRow(mx, my)) return true
         commitEdit() // clicked empty space — finish any in-progress callout edit
         return false
@@ -450,18 +768,19 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     /** Dispatches a click to the row under the cursor; every category goes through the same [placed] model. */
     private fun clickRow(mx: Double, my: Double): Boolean {
+        // Rows outside the scroll region are clipped away — don't let clicks reach them.
+        if (my < panelBody().y || my >= bodyCutoff()) return false
         for (p in placed) {
             if (!p.rect.contains(mx, my)) continue
             when (val item = p.item) {
+                // Edits accumulate in memory; [onClosed] writes them out once when the dashboard closes.
                 is ToggleItem -> {
                     commitEdit()
                     item.action()
-                    PeekConfig.get().save()
                 }
                 is CycleItem -> {
                     commitEdit()
                     item.action()
-                    PeekConfig.get().save()
                 }
                 is SliderItem -> {
                     val c = cycleControlRect(p.rect)
@@ -470,6 +789,11 @@ class DashboardView(private val requestClose: () -> Unit) {
                     setSliderFromMouse(p, mx)
                 }
                 is CalloutItem -> clickCallout(p.rect, item.entry, mx, my)
+                is PresetItem -> {
+                    if (!applyButtonRect(p.rect).contains(mx, my)) return false
+                    Presets.apply(item.preset) // replaces the class configs and saves
+                    appliedPreset = item.preset.fileName
+                }
                 else -> return false // header/note — not interactive
             }
             return true
@@ -489,8 +813,18 @@ class DashboardView(private val requestClose: () -> Unit) {
         commitEdit()
         if (toggleControlRect(row).contains(mx, my)) {
             PeekConfig.get().callouts.toggle(entry.label)
-            PeekConfig.get().save()
         }
+    }
+
+    /**
+     * Scrolls the panel body by mouse-wheel `deltaY` (positive = wheel up). Consumed while the cursor is over
+     * the panel and the content overflows the cutoff; a wheel notch moves one row.
+     */
+    fun mouseScrolled(mx: Double, my: Double, deltaY: Double): Boolean {
+        if (maxScroll <= 0 || deltaY == 0.0 || !panel().contains(mx, my)) return false
+        scroll = (scroll - Math.round(deltaY * Theme.ROW_STEP).toInt()).coerceIn(0, maxScroll)
+        rebuild()
+        return true
     }
 
     fun mouseDragged(mx: Double): Boolean {
@@ -502,7 +836,6 @@ class DashboardView(private val requestClose: () -> Unit) {
     fun mouseReleased(): Boolean {
         if (draggingSlider == null) return false
         draggingSlider = null
-        PeekConfig.get().save()
         return true
     }
 
@@ -521,11 +854,10 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     private fun clamp01(v: Float): Float = maxOf(0f, minOf(1f, v))
 
-    /** Saves the in-progress callout text edit (if any) to config and clears the focus. */
+    /** Commits the in-progress callout text edit (if any) to the in-memory config and clears the focus. */
     private fun commitEdit() {
         val editing = editingCallout ?: return
         PeekConfig.get().callouts.setText(editing, editBuffer)
-        PeekConfig.get().save()
         editingCallout = null
         rebuild() // the cached callout rows carry the effective text — refresh them
     }
@@ -551,11 +883,20 @@ class DashboardView(private val requestClose: () -> Unit) {
         return true
     }
 
-    /** Call when the host closes: commits any in-progress edit and saves the config. */
+    /**
+     * Call when the host closes: commits any in-progress edit and writes the accumulated config changes
+     * (every toggle/slider edit mutates only memory until here). Safe to call twice — the host may see both
+     * an explicit close and a screen-removed signal.
+     */
     fun onClosed() {
+        if (closed) return
+        closed = true
         commitEdit()
         PeekConfig.get().save()
     }
+
+    /** Whether [onClosed] already ran (each host creates a fresh view per opening). */
+    private var closed = false
 
     companion object {
         /** The mod icon (also fabric.mod.json's), drawn in the title bar before the name. */
@@ -563,6 +904,18 @@ class DashboardView(private val requestClose: () -> Unit) {
 
         /** Width reserved at the right of a slider control for its value text. */
         private const val SLIDER_VAL_W = 30
+
+        /** Height of the fade band blending clipped rows into the panel at the scroll region's edges. */
+        private const val FADE_H = 16
+
+        /** Goldor overview metrics: terminal square, device/lever square, square gap, legend swatch (px). */
+        private const val TERM_SQ = 11
+        private const val LEVER_SQ = 7
+        private const val SQ_GAP = 4
+        private const val LEGEND_SW = 7
+
+        /** Vertical pitch of the Goldor device/lever tree rows. */
+        private const val TREE_STEP = 12
 
         private val CLASS_TABS = arrayOf(
             DungeonClass.ARCHER, DungeonClass.BERSERKER, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK,

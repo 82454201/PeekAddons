@@ -4,12 +4,9 @@ import net.minecraft.network.chat.Component
 
 /**
  * One movable on-screen HUD element (e.g. the "Early Enter 2" countdown). A widget supplies the text to draw
- * — [liveText] for the real HUD (or `null` to stay hidden) and [sampleText] for the `/pa hud` editor, where it
- * must always be visible so it can be dragged. Its position is stored in
+ * — [liveComponent] for the real HUD (or `null` to stay hidden) and [sampleText] for the `/pa hud` editor,
+ * where it must always be visible so it can be dragged. Its position is stored in
  * [org.peekaddons.skyblock.client.config.HudConfig] under [id], defaulting to [defaultX]/[defaultY].
- *
- * Most widgets draw plain [liveText]; a widget that needs colored/bold text overrides [liveComponent] to
- * return a formatted [Component] instead (see [GuideWidget]).
  */
 abstract class Widget protected constructor(
     val id: String,
@@ -20,14 +17,8 @@ abstract class Widget protected constructor(
     val defaultY: Float,
 ) {
 
-    /** The text to draw on the live HUD right now, or `null` when the widget should stay hidden. */
-    abstract fun liveText(): String?
-
-    /**
-     * The formatted text to draw on the live HUD right now, or `null` to stay hidden. Defaults to [liveText]
-     * wrapped as a plain literal; override for colored/bold text.
-     */
-    open fun liveComponent(): Component? = liveText()?.let { Component.literal(it) }
+    /** The (possibly formatted) text to draw on the live HUD right now, or `null` to stay hidden. */
+    abstract fun liveComponent(): Component?
 
     /** Placeholder text shown in the `/pa hud` editor so the widget is always positionable. */
     abstract fun sampleText(): String

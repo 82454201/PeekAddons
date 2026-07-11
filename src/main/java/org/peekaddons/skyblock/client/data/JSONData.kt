@@ -42,8 +42,9 @@ object JSONData {
         @JvmField var mechanic: String? = null
     }
 
-    /** A route waypoint (destination). `fromSec`/`untilSec` are null for "whole phase". */
-    class SpotData : Element() {
+    /** A route waypoint (destination). `fromSec`/`untilSec` are null for "whole phase". Open so
+     *  [GoldorData.Objective] can add its `classes` assignment on top of the same shape. */
+    open class SpotData : Element() {
         @JvmField var label: String? = null
         // Either a single block [x,y,z], or a vertex pair [[x,y,z],[x,y,z]]; parsed by RouteData at compile.
         @JvmField var pos: JsonArray? = null
@@ -54,9 +55,10 @@ object JSONData {
         @JvmField var tracer: Boolean = true
     }
 
-    /** A standalone animated chevron ribbon through `points` (2+ block positions), a peer of [SpotData]. */
+    /** A standalone animated chevron ribbon through `points` (2+ block positions), a peer of [SpotData].
+     *  Open so [GoldorData.AssignedPath] can add its `classes` assignment. */
     @JvmSuppressWildcards
-    class PathData : Element() {
+    open class PathData : Element() {
         @JvmField var points: List<IntArray> = emptyList()
     }
 
@@ -83,8 +85,8 @@ object JSONData {
     class BoxData : Element() {
         @JvmField var from: IntArray? = null
         @JvmField var to: IntArray? = null
-        // Drawn red while its mechanic's countdown runs, green once ended (Early Enter 2 only).
-        @JvmField var followsCountdown: Boolean = false
+        // Names a countdowns.json countdown: drawn red while it runs, green once it has ended.
+        @JvmField var followsCountdown: String? = null
     }
 
     /** An in-world text label at a block position. */

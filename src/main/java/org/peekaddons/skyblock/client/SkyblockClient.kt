@@ -6,6 +6,7 @@ import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import org.peekaddons.skyblock.client.command.Commands
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.JSONDataLoader
+import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonManager
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
@@ -32,8 +33,10 @@ object SkyblockClient : ClientModInitializer {
     fun dungeon(): DungeonState = DUNGEON.state()
 
     override fun onInitializeClient() {
-        PeekConfig.get() // load settings from disk (or create defaults)
+        // Data first: a brand-new class config seeds its enabled routes from routes.json's defaultOn flags,
+        // so the routes must be compiled before the config loads.
         JSONDataLoader.init() // seed + load the per-class F7 data JSON files
+        PeekConfig.get() // load settings from disk (or create defaults)
 
         // Register the NanoVG picture-in-picture renderer so the dashboard can draw, then the keybind.
         PictureInPictureRendererRegistry.register { context -> NVGPIPRenderer(context.bufferSource()) }
@@ -50,8 +53,11 @@ object SkyblockClient : ClientModInitializer {
         // (boxes, beams, distance labels) via the vanilla gizmo system each tick.
         WaypointRenderer(DUNGEON.state()).register()
 
-        // F7 boss-ability tick timers (EE2, Storm Thunder, PY) — chat-triggered, decremented per tick.
+        // F7 boss-ability tick timers (PY) — chat-triggered, decremented per tick.
         TickTimers.register()
+
+        // Data-driven countdown widgets (countdowns.json, e.g. EE2/Thunder) — started by run phases.
+        Countdowns.register()
 
         // The HUD layer (e.g. the "EARLY ENTER 2" Goldor countdown), positioned via /pa hud.
         Hud.register()

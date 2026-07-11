@@ -40,8 +40,6 @@ class DungeonState {
 
     fun localClass(): DungeonClass = currentLocalClass
 
-    fun party(): List<DungeonPlayer> = currentParty
-
     fun inDungeon(): Boolean = currentPhase.isInDungeon()
 
     fun inBoss(): Boolean = currentPhase.isInBoss()

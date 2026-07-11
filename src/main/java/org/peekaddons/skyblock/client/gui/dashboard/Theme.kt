@@ -42,7 +42,6 @@ object Theme {
     @JvmField var TOGGLE_KNOB = 0
 
     @JvmField var DIVIDER = 0
-    @JvmField var CLOSE_HOVER = 0
 
     /** Tree guide lines connecting a parent row to its indented children (Callouts panel). */
     @JvmField var TREE_LINE = 0
@@ -108,7 +107,6 @@ object Theme {
         TOGGLE_OFF = 0xFF3A3A44.toInt()
         TOGGLE_KNOB = 0xFFE6E6EA.toInt()
         DIVIDER = 0xFF15151A.toInt()
-        CLOSE_HOVER = 0xFFE0556B.toInt()
         TREE_LINE = 0xFF3A3A44.toInt()
         WATERMARK = 0x1AFFFFFF
 
@@ -157,7 +155,6 @@ object Theme {
                 "toggleOff" -> TOGGLE_OFF = argb
                 "toggleKnob" -> TOGGLE_KNOB = argb
                 "divider" -> DIVIDER = argb
-                "closeHover" -> CLOSE_HOVER = argb
                 "treeLine" -> TREE_LINE = argb
                 "watermark" -> WATERMARK = argb
                 else -> LOGGER.warn("theme.json: unknown color key '{}'", key)

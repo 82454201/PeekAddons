@@ -7,8 +7,9 @@ import java.util.regex.Pattern
 
 /**
  * F7/M7 boss-ability tick timers, modelled on Odin's `TickTimers`: each timer is a count of ticks, started by
- * an exact boss chat line and decremented once per **server** tick until it hits zero (EE2 = 10s from Goldor's
- * "trespass" line, Thunder = 28s from Storm's spawn, PY = the Tank's purple-pillar timing).
+ * an exact boss chat line and decremented once per **server** tick until it hits zero. Only PY (the Tank's
+ * purple-pillar timing) lives here — it starts on a mid-phase boss shout, which `countdowns.json` can't
+ * express. Timers that start on a phase boundary (EE2, Thunder) are data-driven instead — see [Countdowns].
  *
  * The decrement is driven by the server (via `ClientPacketListenerMixin`, which calls [onServerTick] on each
  * entity-bundle packet — one per server tick during a fight), so the countdown stays in lockstep with the
@@ -17,20 +18,11 @@ import java.util.regex.Pattern
  */
 object TickTimers {
 
-    const val EE2_TICKS = 200 // 10.0s — Goldor terminals start
-    const val THUNDER_TICKS = 560 // 28.0s — Storm spawn -> Thunder Strike
     const val PY_TICKS = 95 // 4.75s — Storm catalyst -> strike lands
 
     // Ticks remaining; negative = inactive (hidden). Touched only on the client thread (chat + tick).
-    private var ee2Ticks = -1
-    private var thunderTicks = -1
     private var pyTicks = -1
 
-    // True once the EE2 countdown has run to zero this fight — distinguishes "ended" from "not started yet".
-    private var ee2Finished = false
-
-    private val GOLDOR = Pattern.compile("^\\[BOSS] Goldor: Who dares trespass into my domain\\?$")
-    private val STORM_SPAWN = Pattern.compile("^\\[BOSS] Storm: Pathetic Maxor, just like expected\\.$")
     private val STORM_PY = Pattern.compile("^\\[BOSS] Storm: (?:ENERGY HEED MY CALL|THUNDER LET ME BE YOUR CATALYST)!$")
 
     /**
@@ -44,23 +36,13 @@ object TickTimers {
         // Re-arm everything between fights; timing-uncritical, so the client tick is fine here.
         ClientTickEvents.END_CLIENT_TICK.register { _ ->
             if (!SkyblockClient.dungeon().inBoss()) {
-                ee2Ticks = -1
-                thunderTicks = -1
                 pyTicks = -1
-                ee2Finished = false
             }
         }
     }
 
     private fun onChat(line: String) {
-        when {
-            GOLDOR.matcher(line).matches() -> {
-                ee2Ticks = EE2_TICKS
-                ee2Finished = false
-            }
-            STORM_SPAWN.matcher(line).matches() -> thunderTicks = THUNDER_TICKS
-            STORM_PY.matcher(line).matches() -> pyTicks = PY_TICKS
-        }
+        if (STORM_PY.matcher(line).matches()) pyTicks = PY_TICKS
     }
 
     /**
@@ -70,19 +52,8 @@ object TickTimers {
     @JvmStatic
     fun onServerTick() {
         if (!SkyblockClient.dungeon().inBoss()) return // re-arm is handled on the client tick in register()
-        if (ee2Ticks >= 0 && --ee2Ticks < 0) ee2Finished = true // just reached zero: run to completion
-        if (thunderTicks >= 0) thunderTicks--
         if (pyTicks >= 0) pyTicks--
     }
-
-    /** Ticks left on the Early Enter 2 countdown, or negative when inactive. */
-    @JvmStatic fun ee2(): Int = ee2Ticks
-
-    /** Whether the Early Enter 2 countdown has finished this fight (false before it starts and while it runs). */
-    @JvmStatic fun ee2Ended(): Boolean = ee2Finished
-
-    /** Ticks left until Storm's Thunder Strike, or negative when inactive. */
-    @JvmStatic fun thunder(): Int = thunderTicks
 
     /** Ticks left on PY (purple-yellow, the Tank's purple-pillar timing), or negative when inactive. */
     @JvmStatic fun py(): Int = pyTicks

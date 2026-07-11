@@ -10,10 +10,10 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import org.peekaddons.skyblock.client.config.HudConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
+import org.peekaddons.skyblock.client.dungeon.Countdowns
+import org.peekaddons.skyblock.client.gui.hud.widgets.CountdownWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.PyWidget
-import org.peekaddons.skyblock.client.gui.hud.widgets.ThunderWidget
-import org.peekaddons.skyblock.client.gui.hud.widgets.TimerWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.Widget
 
 /**
@@ -27,7 +27,7 @@ class Hud : HudElement {
     override fun extractRenderState(graphics: GuiGraphicsExtractor, deltaTracker: DeltaTracker) {
         if (!PeekConfig.get().modEnabled) return
         val font = Minecraft.getInstance().font
-        for (widget in WIDGETS) {
+        for (widget in widgets()) {
             val text = widget.liveComponent() ?: continue
             val pos = position(widget)
             val cx = Math.round(pos.x * graphics.guiWidth())
@@ -39,12 +39,26 @@ class Hud : HudElement {
     companion object {
         private val ID = Identifier.parse("skyblock:hud")
 
-        /** All editable HUD widgets. Add new widgets here and they appear in `/pa hud` automatically. */
-        private val WIDGETS: List<Widget> =
-            listOf(TimerWidget(), ThunderWidget(), PyWidget(), GuideWidget())
+        /** The always-present widgets; data-driven [CountdownWidget]s from countdowns.json are appended. */
+        private val BUILTIN: List<Widget> =
+            listOf(PyWidget(), GuideWidget())
 
+        private var all: List<Widget> = BUILTIN
+        private var countdownsVersion = -1
+
+        /**
+         * All editable HUD widgets: the built-ins plus one [CountdownWidget] per countdowns.json entry.
+         * Rebuilt lazily whenever [Countdowns] recompiles (`/pa reload`); client thread only.
+         */
         @JvmStatic
-        fun widgets(): List<Widget> = WIDGETS
+        fun widgets(): List<Widget> {
+            val version = Countdowns.version()
+            if (version != countdownsVersion) {
+                countdownsVersion = version
+                all = BUILTIN + Countdowns.defs().mapIndexed { index, def -> CountdownWidget(def, index) }
+            }
+            return all
+        }
 
         /** Registers the HUD layer on top of the vanilla HUD. Call once from the client initializer. */
         @JvmStatic
@@ -56,14 +70,6 @@ class Hud : HudElement {
         @JvmStatic
         fun position(widget: Widget): HudConfig.Pos =
             PeekConfig.get().hud.positionOr(widget.id, widget.defaultX, widget.defaultY)
-
-        /** A widget's center X in pixels for the given screen width, from its normalized config position. */
-        @JvmStatic
-        fun centerX(widget: Widget, screenWidth: Int): Int = Math.round(position(widget).x * screenWidth)
-
-        /** A widget's center Y in pixels for the given screen height, from its normalized config position. */
-        @JvmStatic
-        fun centerY(widget: Widget, screenHeight: Int): Int = Math.round(position(widget).y * screenHeight)
 
         /** Plain-text convenience for the [Component] overload. */
         @JvmStatic
