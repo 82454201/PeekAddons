@@ -90,7 +90,8 @@ class DungeonManager {
             return
         }
 
-        // Boss phases (F7/M7 Wither King). Checked latest-first so re-spoken lines don't regress.
+        // Boss phases (F7/M7 Wither King). Checked latest-first so one line matching two triggers resolves
+        // to the later phase; [enterBossPhase] separately refuses to move backwards on late dialogue.
         if (matchesAny(line, DungeonTriggers.PHASE_DRAGONS)) {
             enterBossPhase(DungeonPhase.BOSS_DRAGONS)
         } else if (matchesAny(line, DungeonTriggers.PHASE_NECRON)) {
@@ -105,7 +106,17 @@ class DungeonManager {
     }
 
     private fun enterBossPhase(phase: DungeonPhase) {
-        if (state.phase() == phase) return
+        val current = state.phase()
+        if (current == phase) return
+        // Bosses only move forward. The wither lords keep talking after their phase ends — Goldor's death
+        // dialogue ("Necron, forgive me.") interleaves with Necron's opener — and a late line must not drag
+        // the run backwards: re-entering BOSS_GOLDOR restarts the TERMINALS countdowns (EE2). A run reset
+        // leaves the boss range entirely, so recovery after a scoreboard blackout still latches onto the
+        // next boss line. (DungeonPhase is declared in fight order, so ordinal comparison is progression.)
+        if (current.isInBoss() && phase < current) {
+            LOGGER.debug("Ignoring late {} dialogue while in {}", phase, current)
+            return
+        }
         state.setPhase(phase)
         LOGGER.info("Boss phase -> {} (class: {})", phase, state.localClass())
     }
