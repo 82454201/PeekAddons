@@ -30,6 +30,13 @@ object TickTimers {
         /** Ticks remaining; negative while inactive. */
         @JvmField var ticksLeft: Int = -1
 
+        /**
+         * Server ticks since the last (re)start — unlike [ticksLeft] it keeps counting past expiry, so
+         * "N seconds after the ability lands" anchors (a callout's `afterTimer`) can be measured. -1
+         * until first armed, and again after the leave-fight reset.
+         */
+        @JvmField var elapsedTicks: Int = -1
+
         /** Bumped on every (re)start — a monotonic generation for once-per-start latches. */
         @JvmField var startCount: Int = 0
 
@@ -40,6 +47,7 @@ object TickTimers {
 
         internal fun restart() {
             ticksLeft = totalTicks
+            elapsedTicks = 0
             startCount++
         }
     }
@@ -88,7 +96,10 @@ object TickTimers {
         // Re-arm everything between fights; timing-uncritical, so the client tick is fine here.
         ClientTickEvents.END_CLIENT_TICK.register { _ ->
             if (!SkyblockClient.dungeon().inBoss()) {
-                for (timer in timers.values) timer.ticksLeft = -1
+                for (timer in timers.values) {
+                    timer.ticksLeft = -1
+                    timer.elapsedTicks = -1
+                }
             }
         }
     }
@@ -108,6 +119,7 @@ object TickTimers {
         if (!SkyblockClient.dungeon().inBoss()) return // re-arm is handled on the client tick in register()
         for (timer in timers.values) {
             if (timer.ticksLeft >= 0) timer.ticksLeft--
+            if (timer.elapsedTicks >= 0) timer.elapsedTicks++
         }
     }
 }

@@ -267,7 +267,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
      * Fires each visible block-watch trigger when its block turns to air: the Guide message shows and any
      * party-chat callout sends, exactly like walking into a triggered spot. A watch arms only when its
      * block is SEEN as non-air (loaded chunk) and fires on the flip to air — **once per phase entry**: a
-     * block that re-forms and breaks again does not re-trigger (the latch clears with the phase, or on
+     * block that re-forms and turns to air again does not re-trigger (the latch clears with the phase, or on
      * leaving the fight). The section + route-toggle gates are checked at fire time, like any element.
      */
     private fun fireBlockTriggers(client: Minecraft, phase: DungeonPhase, localClass: DungeonClass,
@@ -321,10 +321,20 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /**
      * Whether the callout's moment has arrived and it hasn't fired yet. A phase-anchored callout fires at
      * [TimedCallout.atSec] into the phase, once per phase (the [firedCallouts] latch). A countdown-anchored
-     * one (`followsCountdown`) fires atSec after its countdown's latest (re)start, once per start — the
-     * countdown's start generation is the latch, so a pillar that re-forms and breaks again re-cues.
+     * one (`followsCountdown`) fires atSec after its countdown's latest (re)start; a timer-anchored one
+     * (`afterTimer`) fires atSec after its tick timer RUNS OUT — i.e. after the ability lands. Both fire
+     * once per start of what they follow — the start generation is the latch, so a pillar that re-forms
+     * (or a re-shouted ability) re-cues.
      */
     private fun calloutDue(callout: RouteData.TimedCallout, phaseElapsedSec: Int): Boolean {
+        val timer = callout.timer
+        if (timer != null) {
+            if (timer.startCount == 0 || timer.elapsedTicks < 0) return false // never armed / fight reset
+            if (timer.elapsedTicks < timer.totalTicks + callout.atSec * 20) return false
+            if (firedCountdownCallouts[callout.key] == timer.startCount) return false
+            firedCountdownCallouts[callout.key] = timer.startCount
+            return true
+        }
         val countdown = callout.countdown
             ?: return phaseElapsedSec >= callout.atSec && firedCallouts.add(callout.key)
         if (countdown.startCount == 0) return false // never started

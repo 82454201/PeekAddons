@@ -97,20 +97,24 @@ object JSONData {
     }
 
     /**
-     * A timed callout: shows `guide.json` `timedMessages[guide]` `atSec` into the phase — or, with
-     * `followsCountdown` naming a route-declared countdown, `atSec` after that countdown's latest
-     * (re)start, re-firing every time the countdown restarts.
+     * A timed callout: shows `guide.json` `timedMessages[guide]` `atSec` into the phase. Two optional
+     * re-anchors (mutually exclusive): `followsCountdown` names a route-declared countdown and counts
+     * `atSec` from its latest (re)start; `afterTimer` names a
+     * [TickTimers][org.peekaddons.skyblock.client.dungeon.TickTimers] timer and counts `atSec` from the
+     * timer RUNNING OUT — i.e. from the ability landing (PY: the strike). Both re-fire once per
+     * (re)start of what they follow.
      */
     class CalloutData {
         @JvmField var guide: String? = null
         @JvmField var atSec: Int = 0
         @JvmField var followsCountdown: String? = null
+        @JvmField var afterTimer: String? = null
     }
 
     /**
      * A watched block: when the block at `pos` turns to air, [trigger] fires — the Guide message shows and
      * any `partyChat` callout sends, exactly like walking into a triggered spot. One-time: it fires once
-     * per phase entry, even if the block re-forms and breaks again. `label` names it in the dashboard
+     * per phase entry, even if the block re-forms and turns to air again. `label` names it in the dashboard
      * Callouts tab (required for the party-chat text to be toggleable/editable there).
      */
     class BlockTriggerData : Element() {
@@ -120,7 +124,7 @@ object JSONData {
 
         /**
          * Route block-triggers only: seconds of a countdown widget dedicated to the route, starting when
-         * the watched block breaks. Compiled like [SpotData.countdown], id = the route id.
+         * the watched block turns to air. Compiled like [SpotData.countdown], id = the route id.
          */
         @JvmField var countdown: Double? = null
     }

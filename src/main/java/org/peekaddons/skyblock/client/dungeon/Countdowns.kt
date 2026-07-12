@@ -12,7 +12,7 @@ private val LOGGER = LoggerFactory.getLogger("skyblock/countdowns")
 
 /**
  * The route-declared HUD countdowns: a route file puts `"countdown": <seconds>` on one of its spots
- * (starting when the route's phase opens) or blockTriggers (starting when the watched block breaks), and
+ * (starting when the route's phase opens) or blockTriggers (starting when the watched block turns to air), and
  * [RouteData.compileRoutes][org.peekaddons.skyblock.client.data.RouteData] registers it here via
  * [addRouteCountdown] on every (re)load. Each def is a HUD widget, decremented once per **server** tick
  * (driven by `ClientPacketListenerMixin`), so the display stays in lockstep with the server even when its
@@ -95,7 +95,7 @@ object Countdowns {
      * a dedicated widget for the route — its id and `/pa hud` tag are the ROUTE id (also what a
      * `followsCountdown` in the same file names), its label the route's display name, and its widget is
      * gated by the route's own toggle. Spots anchor the start to the route's phase(s) opening; block
-     * triggers to their watched block breaking. One countdown per route: a second declaration warns and
+     * triggers to their watched block turning to air. One countdown per route: a second declaration warns and
      * is ignored. Returns the def, or `null` when skipped.
      */
     @JvmStatic

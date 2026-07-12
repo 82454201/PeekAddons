@@ -372,7 +372,15 @@ object JSONDataLoader {
 
     private fun lookup(messages: Map<String, List<JSONData.PartData>>, key: String, fallback: String): Component {
         val parts = messages[key]
-        return if (parts != null) component(parts) else Component.literal(fallback)
+        if (parts == null) {
+            // Resolved once per reload (at compile), so this warns once — not per on-screen flash.
+            LOGGER.warn(
+                "guide.json has no entry '{}' (check the section: trigger guides read triggerMessages, " +
+                    "callout guides timedMessages); showing '{}' literally", key, fallback,
+            )
+            return Component.literal(fallback)
+        }
+        return component(parts)
     }
 
     /** Loads `fileName` (seeding it from the bundled default if missing), or returns `fallback`. */

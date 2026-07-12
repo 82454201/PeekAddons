@@ -13,8 +13,8 @@
     },
     {
       "guide": "pyLowerPillar",
-      "followsCountdown": "py",
-      "atSec": 5
+      "afterTimer": "py",
+      "atSec": 2
     }
   ],
   "blockTriggers": [

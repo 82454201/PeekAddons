@@ -15,9 +15,8 @@
       { "text": "Wait for healer to leap to you"}
     ],
     "pyBugattiReady": [
-      { "text": "CALIBRATE THE " },
       { "text": "PURPLE", "color": "PURPLE", "bold": true },
-      { "text": " PAD!"}
+      { "text": " PILLAR READY!"}
     ]
   },
   "timedMessages": {
@@ -25,6 +24,11 @@
       { "text": "CLEAR " },
       { "text": "PURPLE", "color": "PURPLE", "bold": true },
       { "text": " PAD!"}
+    ],
+    "pyBugattiStart": [
+      { "text": "CALIBRATE THE " },
+      { "text": "PURPLE", "color": "PURPLE", "bold": true },
+      { "text": " PILLAR!"}
     ],
     "pyLowerPillar": [
       { "text": "LOWER THE PILLAR NOW", "color": "RED", "bold": true }

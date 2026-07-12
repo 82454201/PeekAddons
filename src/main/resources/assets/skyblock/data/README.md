@@ -134,6 +134,7 @@ is written in (see also the route-level `"guide"` shorthand there).
 | `guide` | string | Key into [`guide.json`](#guidejson) `timedMessages`. |
 | `atSec` | int | Seconds into the phase to show it. |
 | `followsCountdown` | string, optional | A [route-declared countdown](#countdown-widgets-route-declared) id (= the route id): `atSec` then counts from that countdown's latest (re)start instead of the phase start, and the callout **re-fires on every restart** (a pillar that re-forms and breaks again re-cues). An `atSec` at/past the countdown's length fires as it runs out. |
+| `afterTimer` | string, optional | A `TickTimers` backend timer id (`py` = Storm's catalyst shout → strike, `thunder` = Storm's spawn → Thunder Strike): `atSec` then counts from the timer **running out** — i.e. from the ability *landing* — and re-fires once per shout. Mutually exclusive with `followsCountdown`. Server-tick accurate. |
 
 ```jsonc
 { "guide": "dpsMaxorBeam", "atSec": 20 }
@@ -147,16 +148,16 @@ is written in (see also the route-level `"guide"` shorthand there).
 A **watched block**: when the block at `pos` turns to air, its `trigger` fires — the Guide message
 shows and any `partyChat` callout sends, exactly like walking into a triggered spot. A watch arms
 only once its block has been **seen** as non-air (its chunk must be loaded, so approaching the
-arena can't false-fire), and it fires **once per phase entry** — a block that re-forms and breaks
+arena can't false-fire), and it fires **once per phase entry** — a block that re-forms and turns to air
 again does not re-trigger. (A `countdown` declared on the same element is independent and DOES
-restart per break.) It is gated by the route's dashboard toggle like any route element, and may sit
+restart each time the block turns to air.) It is gated by the route's dashboard toggle like any route element, and may sit
 in `sections`.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `pos` | `[x,y,z]` | The block to watch. |
 | `trigger` | object | Same shape as a spot's [`trigger`](#trigger-nested-in-a-spot). |
-| `countdown` | number, optional | **Route block-triggers only**: seconds of a [countdown widget](#countdown-widgets-route-declared) dedicated to the route, starting when the watched block breaks (and restarting when it re-forms and breaks again). Same id/label/gating rules as a spot's `countdown`. |
+| `countdown` | number, optional | **Route block-triggers only**: seconds of a [countdown widget](#countdown-widgets-route-declared) dedicated to the route, starting when the watched block turns to air (and restarting when it re-forms and vanishes again). Same id/label/gating rules as a spot's `countdown`. |
 | `label` | string, optional | Names it in the dashboard Callouts tab (required for its `partyChat` to be toggleable/editable there). |
 | `mechanic` | string, optional | See gates above. |
 
@@ -426,8 +427,7 @@ a callout's anchor) resolve against — its label is the route's `name`, and the
 while the class's toggle for the route is on. One countdown per route.
 
 The bundled Early Enter 2 (10s from the terminals opening, spot-declared, followed by its db-block)
-and PY (5s from the purple pillar breaking, blockTrigger-declared, driving the "LOWER THE PILLAR
-NOW" callout) are both defined this way in their route files. Code-level ability timers with no
+and PY (5s from the purple pillar dropping into crush position, blockTrigger-declared) are both defined this way in their route files. Code-level ability timers with no
 widget (Thunder, the PY shout timing) live in the `TickTimers` backend module, Odin-style.
 
 ## `guide.json` (Guide-widget text)

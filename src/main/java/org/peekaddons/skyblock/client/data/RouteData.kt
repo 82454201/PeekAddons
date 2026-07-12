@@ -9,6 +9,7 @@ import net.minecraft.world.phys.Vec3
 import org.peekaddons.skyblock.client.dungeon.CountdownStart
 import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
+import org.peekaddons.skyblock.client.dungeon.TickTimers
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.dungeon.RouteKey
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
@@ -89,7 +90,9 @@ object RouteData {
      * [route] is the canonical route id gating it (checked against the class's dashboard toggle at fire
      * time) for a callout carried by a route; `null` for a class file's own, never gated.
      * A non-null [countdown] re-anchors [atSec] to that countdown's latest (re)start instead of the phase
-     * start — the callout then re-fires once per countdown start (its `startCount` is the latch).
+     * start — the callout then re-fires once per countdown start (its `startCount` is the latch). A
+     * non-null [timer] instead anchors [atSec] to the tick timer RUNNING OUT (the ability landing), also
+     * once per timer start.
      */
     class TimedCallout internal constructor(
         @JvmField val key: String,
@@ -97,6 +100,7 @@ object RouteData {
         @JvmField val message: Component,
         @JvmField val route: String? = null,
         @JvmField val countdown: Countdowns.Def? = null,
+        @JvmField val timer: TickTimers.Timer? = null,
     )
 
     /** One JSON db-block box, expanded to its per-block highlight [boxes]. */
@@ -313,7 +317,7 @@ object RouteData {
     /**
      * Registers each `"countdown": <seconds>` a member's elements declare as a widget dedicated to the
      * route (see [Countdowns.addRouteCountdown]): a spot's countdown starts when the member's phase(s)
-     * open, a blockTrigger's when its watched block breaks.
+     * open, a blockTrigger's when its watched block turns to air.
      */
     private fun registerRouteCountdowns(id: String, displayName: String, phases: Set<DungeonPhase>,
                                         elements: JSONData.PhaseData) {
@@ -584,6 +588,11 @@ object RouteData {
     private fun compileCallout(callout: JSONData.CalloutData, route: String?): TimedCallout? {
         val key = callout.guide ?: return null // no guide key, nothing to show
         val countdownName = callout.followsCountdown
+        val timerName = callout.afterTimer
+        if (countdownName != null && timerName != null) {
+            LOGGER.warn("callout '{}': has both followsCountdown and afterTimer (pick one); dropped", key)
+            return null
+        }
         var countdown: Countdowns.Def? = null
         if (countdownName != null) {
             // Countdowns compile earlier in the same reload, like db-block followsCountdown refs.
@@ -596,7 +605,15 @@ object RouteData {
                 return null
             }
         }
-        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key), route, countdown)
+        var timer: TickTimers.Timer? = null
+        if (timerName != null) {
+            timer = TickTimers.byId(timerName)
+            if (timer == null) {
+                LOGGER.warn("callout '{}': afterTimer '{}' names no TickTimers timer; dropped", key, timerName)
+                return null
+            }
+        }
+        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key), route, countdown, timer)
     }
 
     private fun compileDbBlocks(box: JSONData.BoxData): DbBlocks? {
