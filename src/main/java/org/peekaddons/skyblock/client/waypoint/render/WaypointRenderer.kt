@@ -6,6 +6,7 @@ import net.minecraft.gizmos.GizmoStyle
 import net.minecraft.gizmos.Gizmos
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.util.ARGB
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.peekaddons.skyblock.client.callout.Callouts
@@ -37,6 +38,10 @@ import kotlin.math.roundToInt
  * listener — each tick it asks [WaypointBuilder] for the active set and emits a box, an optional beam, and a
  * distance-labeled billboard for each, all `alwaysOnTop`. For the path-like phases (Maxor, Storm, Necron) it
  * also draws a **tracer chain** linking each phase's spots in order (isolated per phase and per route).
+ *
+ * When a route's Guide cue fires, the route is **evoked** ([evokedRoutes]): its spots strobe briefly at
+ * boosted exposure, and a tracer runs from the crosshair to each of its triggered spots until the player
+ * reaches one.
  */
 class WaypointRenderer(private val dungeon: DungeonState) {
 
@@ -45,6 +50,13 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
     /** Guide keys of callouts already shown this phase, so each fires once. */
     private val firedCallouts = HashSet<String>()
+
+    /**
+     * Wall-clock millis each route was evoked — its Guide cue fired this phase. While recent, the route's
+     * spots flash at boosted exposure; and until the player reaches one of its triggered spots (which
+     * removes the entry, see [evaluateTriggers]), a tracer runs from the crosshair to each of them.
+     */
+    private val evokedRoutes = HashMap<String, Long>()
 
     /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
     private var insideTriggerLabels = HashSet<String>()
@@ -84,6 +96,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (!dungeon.inSeventhFloorBoss()) {
             calloutPhase = null // left the fight — re-arm callouts on re-entry
             firedCallouts.clear()
+            evokedRoutes.clear()
             insideTriggerLabels.clear()
             goldorSections.reset()
             stormRunning = false
@@ -107,7 +120,11 @@ class WaypointRenderer(private val dungeon: DungeonState) {
                 storm.reset()
                 stormRunning = true
             }
-            waypoints = storm.update(client, millisInPhase, ARGB.opaque(classConfig.color.argb()))
+            // The guided sequence, joined by the phase's built waypoints so Storm routes (their spots,
+            // evocation flash and tracer) reach a Tank too. Chains never cross routes, so the sets stay
+            // visually separate.
+            waypoints = storm.update(client, millisInPhase, ARGB.opaque(classConfig.color.argb())) +
+                WaypointBuilder.forPhase(phase, localClass, classConfig, millisInPhase, goldorSections)
         } else {
             stormRunning = false
             waypoints = WaypointBuilder.forPhase(phase, localClass, classConfig, millisInPhase, goldorSections)
@@ -135,7 +152,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         val eye = player.eyePosition
         // Route our gizmos into the per-tick collector; drained and drawn by LevelRenderer each frame.
         client.collectPerTickGizmos().use {
-            if (localVisible) emitGroup(waypoints, eye, phaseHasTracerChain(phase))
+            if (localVisible) {
+                emitGroup(waypoints, eye, phaseHasTracerChain(phase))
+                emitCrosshairTracers(player, waypoints)
+            }
             emitPaths(paths, eye)
             emitMarkers(dbBlocks, eye)
         }
@@ -149,7 +169,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** Text markers for each db-block label, in the configured db-block color, for the HUD overlay. */
     private fun dbLabelMarkers(labels: List<RouteData.TextLabel>): List<TextMarker> {
         if (labels.isEmpty()) return emptyList()
-        val color = ARGB.opaque(PeekConfig.get().dbBlockColor.argb())
+        val color = vibrant(ARGB.opaque(PeekConfig.get().dbBlockColor.argb()))
         return labels.map { TextMarker(it.center, it.text, color, DB_LABEL_SCALE) }
     }
 
@@ -172,6 +192,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         for (waypoint in triggerable) {
             val trigger = waypoint.trigger ?: continue
             if (!waypoint.box.intersects(playerBox)) continue
+            // Reaching a triggered spot ends its route's evocation (flash + crosshair tracer) — even when
+            // the trigger itself fired on an earlier entry.
+            waypoint.route?.let { evokedRoutes.remove(it) }
             val label = waypoint.label ?: continue
             // add() dedupes a label shared by two entries so it fires once.
             if (stillInside.add(label) && !insideTriggerLabels.contains(label)) {
@@ -231,11 +254,19 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (phase != calloutPhase) {
             calloutPhase = phase
             firedCallouts.clear()
+            evokedRoutes.clear() // the evoked spots left with their phase
         }
         val elapsedSec = (millisInPhase / 1000L).toInt()
+        val classConfig = PeekConfig.get().forClass(localClass)
         for (callout in WaypointBuilder.calloutsFor(phase, localClass)) {
+            // A route-carried callout obeys the route's dashboard toggle, checked before the once-per-key
+            // latch so a route toggled on mid-phase still gets its cue.
+            val route = callout.route
+            if (route != null && !classConfig.routeEnabled(route)) continue
             if (elapsedSec >= callout.atSec && firedCallouts.add(callout.key)) {
                 GuideWidget.show(callout.message)
+                // A route's cue also evokes it in-world: its spots flash and its crosshair tracer spawns.
+                if (route != null) evokedRoutes[route] = System.currentTimeMillis()
             }
         }
     }
@@ -266,26 +297,113 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             val to = waypoints[i + 1]
             if (!from.tracer || !to.tracer) continue // tracer:false neither gives nor receives a chain line
             if (from.route != to.route) continue // chains never cross routes
-            val color = ARGB.multiplyAlpha(ARGB.opaque(from.color), alpha)
+            val color = ARGB.multiplyAlpha(ARGB.opaque(vibrant(from.color)), alpha)
             Gizmos.line(from.connectPoint, to.connectPoint, color, width).setAlwaysOnTop()
         }
     }
 
     /**
+     * Whether the marker is on a bright pulse of its evocation flash: for [FLASH_DURATION_MS] after its
+     * route's cue fires, the route's spots strobe every [FLASH_HALF_PERIOD_MS] between the class color and
+     * [FLASH_BOOST]× exposure.
+     */
+    private fun flashPulse(marker: Marker): Boolean {
+        if (evokedRoutes.isEmpty() || marker !is Waypoint) return false
+        val evokedAt = evokedRoutes[marker.route ?: return false] ?: return false
+        val since = System.currentTimeMillis() - evokedAt
+        return since < FLASH_DURATION_MS && (since / FLASH_HALF_PERIOD_MS) % 2L == 0L
+    }
+
+    /**
+     * The in-world rendering form of a configured color: a dark color is made vivid — uniformly scaled
+     * (hue kept) until its brightest channel is full, then pulled toward white until its perceived
+     * luminance reaches [VIBRANT_LUMINANCE] — while an already-luminous color passes through unchanged.
+     * Applied at every point the renderer consumes a color, so boxes, pads, beams, labels, chains and
+     * tracers all pop against the dark boss rooms; dashboard swatches keep the true configured color.
+     */
+    private fun vibrant(color: Int): Int {
+        var r = ARGB.red(color)
+        var g = ARGB.green(color)
+        var b = ARGB.blue(color)
+        val max = maxOf(r, g, b)
+        if (max == 0) return color // pure black carries no hue to brighten
+        if (max < 255) {
+            val scale = 255.0f / max
+            r = (r * scale).toInt()
+            g = (g * scale).toInt()
+            b = (b * scale).toInt()
+        }
+        val luminance = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255.0f
+        if (luminance < VIBRANT_LUMINANCE) {
+            // Blending toward white moves luminance linearly to 1; this t lands exactly on the floor.
+            val t = (VIBRANT_LUMINANCE - luminance) / (1.0f - luminance)
+            r += ((255 - r) * t).toInt()
+            g += ((255 - g) * t).toInt()
+            b += ((255 - b) * t).toInt()
+        }
+        return ARGB.color(ARGB.alpha(color), r, g, b)
+    }
+
+    /**
+     * The color at flash exposure: uniformly brightened to full value (up to [FLASH_BOOST]×, hue kept —
+     * no per-channel clipping), then pulled [FLASH_WHITEN] of the way to white. The uniform scale is what
+     * makes dark class colors flash as vibrantly as bright ones, instead of tripling to a still-dark shade.
+     */
+    private fun boostColor(color: Int): Int {
+        val r = ARGB.red(color)
+        val g = ARGB.green(color)
+        val b = ARGB.blue(color)
+        val max = maxOf(r, g, b)
+        val scale = if (max == 0) 1.0f else minOf(FLASH_BOOST, 255.0f / max)
+        return ARGB.color(
+            ARGB.alpha(color),
+            whiten((r * scale).toInt()),
+            whiten((g * scale).toInt()),
+            whiten((b * scale).toInt()),
+        )
+    }
+
+    /** One channel pulled [FLASH_WHITEN] of the way to 255. */
+    private fun whiten(channel: Int): Int = channel + ((255 - channel) * FLASH_WHITEN).toInt()
+
+    /**
+     * The evocation tracer: a line from the crosshair to each evoked route's triggered spots, spawned when
+     * the route's cue fires and kept until the player reaches one ([evaluateTriggers] un-evokes the route
+     * there) or the phase ends. Spots with `tracer: false` opt out, as they do for chains.
+     */
+    private fun emitCrosshairTracers(player: Player, waypoints: List<Waypoint>) {
+        if (evokedRoutes.isEmpty()) return
+        // Start a little ahead of the eye along the view, so the line reads as leaving the crosshair.
+        val start = player.eyePosition.add(player.lookAngle.scale(CROSSHAIR_TRACER_LEAD))
+        val config = PeekConfig.get()
+        for (waypoint in waypoints) {
+            val route = waypoint.route ?: continue
+            if (waypoint.trigger == null || !waypoint.tracer || route !in evokedRoutes) continue
+            val color = ARGB.multiplyAlpha(ARGB.opaque(vibrant(waypoint.color)), config.tracerAlpha)
+            Gizmos.line(start, waypoint.connectPoint, color, config.tracerThickness).setAlwaysOnTop()
+        }
+    }
+
+    /**
      * Draws one [Marker]: its box (stroke + translucent fill) always, then whichever decorations it carries —
-     * a beam and a floating label with live distance. A plain db-block opts into none of the extras.
+     * a beam and a floating label with live distance. A plain db-block opts into none of the extras. On a
+     * bright pulse of its route's evocation flash, the whole marker draws at boosted exposure.
      */
     private fun emitMarker(marker: Marker, eye: Vec3) {
-        val color = marker.color
+        val flash = flashPulse(marker)
+        val base = vibrant(marker.color)
+        val color = if (flash) boostColor(base) else base
+        val fillAlpha = if (flash) minOf(1.0f, FILL_ALPHA * FLASH_BOOST) else FILL_ALPHA
+        val strokeWidth = if (flash) STROKE_WIDTH * FLASH_BOOST else STROKE_WIDTH
         val stroke = ARGB.opaque(color)
-        val fill = ARGB.multiplyAlpha(color, FILL_ALPHA)
+        val fill = ARGB.multiplyAlpha(color, fillAlpha)
 
         // A one-block-tall waypoint spot reads better as a floor pad than a full cube. Taller spots and all
         // db-blocks keep the regular stroked-and-filled cuboid.
         if (marker is Waypoint && abs(marker.box.ysize - 1.0) < 1.0e-3) {
-            emitFadeBox(marker.box, color)
+            emitFadeBox(marker.box, color, fillAlpha, strokeWidth)
         } else {
-            Gizmos.cuboid(marker.box, GizmoStyle.strokeAndFill(stroke, STROKE_WIDTH, fill)).setAlwaysOnTop()
+            Gizmos.cuboid(marker.box, GizmoStyle.strokeAndFill(stroke, strokeWidth, fill)).setAlwaysOnTop()
         }
 
         if (marker.beam) {
@@ -308,22 +426,22 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
     /**
      * Draws a one-block-tall spot as a fading pad: an outlined base square on the floor, the fill fading from
-     * [FILL_ALPHA] at the base up to nothing at the top. The gizmo fill is a single flat color, so the fade is
+     * [fillAlpha] at the base up to nothing at the top. The gizmo fill is a single flat color, so the fade is
      * faked by stacking thin fill-only slices whose alpha ramps down with height.
      */
-    private fun emitFadeBox(box: AABB, color: Int) {
+    private fun emitFadeBox(box: AABB, color: Int, fillAlpha: Float, strokeWidth: Float) {
         val h = box.ysize
         for (i in 0 until FADE_SLICES) {
             val sliceMinY = box.minY + h * i / FADE_SLICES
             val sliceMaxY = box.minY + h * (i + 1) / FADE_SLICES
             val t = (i + 0.5f) / FADE_SLICES // 0 at the base, 1 at the top
-            val sliceFill = ARGB.multiplyAlpha(color, FILL_ALPHA * (1.0f - t))
+            val sliceFill = ARGB.multiplyAlpha(color, fillAlpha * (1.0f - t))
             val slice = AABB(box.minX, sliceMinY, box.minZ, box.maxX, sliceMaxY, box.maxZ)
             Gizmos.cuboid(slice, GizmoStyle.fill(sliceFill)).setAlwaysOnTop()
         }
         // Base outline: a flat square ring on the floor of the spot (a degenerate, zero-height cuboid).
         val base = AABB(box.minX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ)
-        Gizmos.cuboid(base, GizmoStyle.stroke(ARGB.opaque(color), STROKE_WIDTH)).setAlwaysOnTop()
+        Gizmos.cuboid(base, GizmoStyle.stroke(ARGB.opaque(color), strokeWidth)).setAlwaysOnTop()
     }
 
     /** Draws each standalone [PathRibbon] as its flowing chevron trail. */
@@ -344,7 +462,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         val size = config.arrowSize.toDouble()
         val spacing = size * config.arrowSpacing
         if (spacing < 1.0e-2) return
-        val chevronColor = ARGB.multiplyAlpha(ARGB.opaque(color), config.arrowAlpha)
+        val chevronColor = ARGB.multiplyAlpha(ARGB.opaque(vibrant(color)), config.arrowAlpha)
         val thickness = config.arrowThickness
 
         // Walk the polyline placing a chevron every `spacing` of arc length, scrolled forward at the configured
@@ -389,6 +507,24 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         private const val DB_LABEL_SCALE = 1.5f
         private const val FADE_SLICES = 12
         private const val ARROW_THICKNESS_REF_DIST = 5.0
+
+        /** Evocation flash: how long a just-evoked route's spots strobe. */
+        private const val FLASH_DURATION_MS = 2000L
+
+        /** Half a strobe cycle — bright↔normal every 100ms, i.e. 5 full flashes per second. */
+        private const val FLASH_HALF_PERIOD_MS = 100L
+
+        /** "+200%" multiplier of a bright pulse: brightness cap, fill alpha, and outline thickness. */
+        private const val FLASH_BOOST = 3.0f
+
+        /** How far a bright pulse pulls each channel toward white, on top of the brightness scale. */
+        private const val FLASH_WHITEN = 0.4f
+
+        /** Perceived-luminance floor every rendered color is lifted to (BT.709 weights), for dark rooms. */
+        private const val VIBRANT_LUMINANCE = 0.6f
+
+        /** How far ahead of the eye the evocation tracer starts, so it reads as leaving the crosshair. */
+        private const val CROSSHAIR_TRACER_LEAD = 0.75
 
         /**
          * Dev-only preview toggle (see `/pa dev`): when on, waypoints are drawn at once ignoring dungeon/floor

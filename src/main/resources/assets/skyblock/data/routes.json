@@ -56,6 +56,18 @@
       }
     }
   },
+  "ssc": {
+    "name": "SSC",
+    "bosses": ["STORM"],
+    "defaultOn": false,
+    "callouts": [
+      { "guide": "sscStart", "atSec": 5 }
+    ],
+    "spots": [
+      { "label": "SSC", "pos": [[109, 120, 93], [108, 120, 94]], "tracer": true,
+        "trigger": { "guide": "sscTrigger", "partyChat": "atSSC" } }
+    ]
+  },
   "leftBonzoJump": {
     "aliases": ["leftBonzo"],
     "bosses": ["MAXOR"],

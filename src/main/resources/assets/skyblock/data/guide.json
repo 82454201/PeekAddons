@@ -11,11 +11,14 @@
     "arrowDevice": [
       { "text": "Solve and leave one arrow unsolved"}
     ],
-    "ssc": [
+    "sscTrigger": [
       { "text": "Wait for healer to leap to you"}
     ]
   },
   "timedMessages": {
+    "sscStart": [
+      { "text": "Go to Simon Says NOW!"}
+    ],
     "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
     "getLeftCrystal": [ { "text": "Get left crystal" } ],
     "placeLeftPodium": [ { "text": "Place left podium" } ],

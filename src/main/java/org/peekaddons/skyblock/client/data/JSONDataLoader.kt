@@ -73,6 +73,8 @@ object JSONDataLoader {
 
     private const val ROUTES_FILE = "routes.json"
 
+    private const val NICKS_FILE = "nicks.json"
+
     private const val COUNTDOWNS_FILE = "countdowns.json"
 
     private const val GOLDOR_FILE = "goldor.json"
@@ -90,6 +92,8 @@ object JSONDataLoader {
         // Guide + partychat first: compiling the class routes resolves trigger/callout messages through them.
         guideData = load(GUIDE_FILE, GuideData::class.java) { GuideData() }
         partyChat = load(PARTYCHAT_FILE, PartyChatCallouts::class.java) { PartyChatCallouts() }
+        // Decorated player nicks (name tag + tab list), independent of the route data below.
+        Nicks.compile(load(NICKS_FILE, NicksData::class.java) { NicksData() })
         // Dashboard skin: colors + layout metrics, applied onto the built-in defaults.
         Theme.apply(load(THEME_FILE, ThemeData::class.java) { ThemeData() })
         // HUD countdown widgets — before the routes/classes below, whose db-blocks resolve countdown names.
@@ -387,9 +391,9 @@ object JSONDataLoader {
     }
 
     /**
-     * Deserializes a `routes.json` route: the `bosses`/`name`/`aliases`/`defaultOn` metadata, plus the
-     * route's own placed elements read from the same object by the [PhaseDataDeserializer] (which ignores
-     * the metadata keys).
+     * Deserializes a `routes.json` route: the `bosses`/`name`/`aliases`/`defaultOn`/`guide` metadata, plus
+     * the route's own placed elements read from the same object by the [PhaseDataDeserializer] (which
+     * ignores the metadata keys).
      */
     private class RouteDefDeserializer : JsonDeserializer<RoutesData.RouteDef> {
         override fun deserialize(json: JsonElement, type: Type, context: JsonDeserializationContext): RoutesData.RouteDef {
@@ -398,6 +402,7 @@ object JSONDataLoader {
             val obj = json.asJsonObject
             def.bosses = context.deserialize(obj.get("bosses"), STRINGS) ?: emptyList()
             def.name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+            def.guide = obj.get("guide")?.takeIf { it.isJsonPrimitive }?.asString
             def.aliases = context.deserialize(obj.get("aliases"), STRINGS) ?: emptyList()
             def.defaultOn = obj.get("defaultOn")?.asBoolean ?: true
             def.elements = context.deserialize(json, JSONData.PhaseData::class.java)

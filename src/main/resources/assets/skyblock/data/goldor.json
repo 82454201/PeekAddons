@@ -34,11 +34,12 @@
       "terminals": [
         { "label": "Terminal 1", "pos": [-1, 109, 112], "classes": ["Tank"] },
         { "label": "Terminal 2", "pos": [0, 119, 93], "classes": ["Healer"] },
-        { "label": "Terminal 3", "pos": [16, 123, 93], "classes": ["Berserker"] }
+        { "label": "Terminal 3", "pos": [16, 123, 93], "classes": ["Berserker"] },
+        { "label": "Terminal 3", "pos": [16, 123, 93], "classes": ["Archer"] }
       ],
       "levers": [
-        { "label": "Left lever", "pos": [2, 122, 55], "classes": [] },
-        { "label": "Right lever", "pos": [14, 122, 55], "classes": [] }
+        { "label": "Left lever", "pos": [2, 122, 55], "classes": ["Archer"] },
+        { "label": "Right lever", "pos": [14, 122, 55], "classes": ["Archer"] }
       ]
     },
     "4": {
@@ -49,8 +50,8 @@
         { "label": "Terminal 4", "pos": [72, 115, 47], "classes": ["Healer"] }
       ],
       "levers": [
-        { "label": "Left lever", "pos": [84, 121, 34], "classes": [] },
-        { "label": "Right lever", "pos": [86, 128, 46], "classes": [] }
+        { "label": "Left lever", "pos": [84, 121, 34], "classes": ["Healer"] },
+        { "label": "Right lever", "pos": [86, 128, 46], "classes": ["Healer"] }
       ]
     }
   }

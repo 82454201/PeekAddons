@@ -7,6 +7,8 @@
   ],
   "client": [
     "ClientPacketListenerMixin",
+    "EntityRendererMixin",
+    "PlayerTabOverlayMixin",
     "YggdrasilSessionServiceMixin"
   ],
   "injectors": {

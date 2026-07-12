@@ -83,11 +83,16 @@ object RouteData {
         @JvmField val points: List<Vec3>,
     ) : Gated(sectionOrder, route)
 
-    /** A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key]. */
+    /**
+     * A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key].
+     * [route] is the canonical route id gating it (checked against the class's dashboard toggle at fire
+     * time) for a callout carried by a routes.json route; `null` for a class file's own, never gated.
+     */
     class TimedCallout internal constructor(
         @JvmField val key: String,
         @JvmField val atSec: Int,
         @JvmField val message: Component,
+        @JvmField val route: String? = null,
     )
 
     /** One JSON db-block box, expanded to its per-block highlight [boxes]. */
@@ -133,8 +138,9 @@ object RouteData {
     // --- routes (routes.json) ----------------------------------------------------------------------
 
     /**
-     * One routes.json route as the rest of the mod sees it: [id] is the JSON key (the canonical token
-     * everything is gated by), [displayName] its dashboard label (`"name"` or derived from the key).
+     * One dashboard route as the rest of the mod sees it: [id] is the canonical token everything is gated
+     * by — the routes.json key, or the shared display name once several keys carry that name (same-named
+     * routes are ONE route: a single toggle covering every member) — and [displayName] its dashboard label.
      */
     class RouteInfo internal constructor(
         @JvmField val id: String,
@@ -142,8 +148,11 @@ object RouteData {
         @JvmField val defaultOn: Boolean,
     )
 
-    /** A compiled route: its metadata, the phases it shows in, and its own shared elements. */
-    private class CompiledRoute(val info: RouteInfo, val phases: Set<DungeonPhase>, val elements: PhaseRoutes)
+    /** One same-named member's contribution to a route: its own phases, carrying its own elements. */
+    private class RoutePart(val phases: Set<DungeonPhase>, val elements: PhaseRoutes)
+
+    /** A compiled route: its metadata, the union of its members' phases, and each member's elements. */
+    private class CompiledRoute(val info: RouteInfo, val phases: Set<DungeonPhase>, val parts: List<RoutePart>)
 
     @Volatile
     private var routeDefs: Map<String, CompiledRoute> = emptyMap()
@@ -155,7 +164,10 @@ object RouteData {
     @Volatile
     private var routeInfos: List<RouteInfo> = emptyList()
 
-    /** Every routes.json route, in file order — the dashboard "Routes" toggle roster for every class. */
+    /**
+     * Every dashboard route in routes.json file order — the "Routes" toggle roster for every class.
+     * Same-named keys appear once, at the first member's position.
+     */
     @JvmStatic
     fun routes(): List<RouteInfo> = routeInfos
 
@@ -169,14 +181,16 @@ object RouteData {
     /**
      * Compiles `routes.json` — the full route roster, each route's phases AND its own elements. Called by
      * [JSONDataLoader] on init/reload, before [compile] (which overlays the elements). Every key defines a
-     * route; there is no fixed list in code. Routes carry no class assignment: every class gets a dashboard
-     * toggle for every route and opts in itself.
+     * route; there is no fixed list in code — but keys sharing a display name merge into ONE route (one
+     * dashboard toggle labeled with the shared name, gating every member's elements; each member still
+     * shows its own elements only in its own `bosses` phases). Routes carry no class assignment: every
+     * class gets a dashboard toggle for every route and opts in itself.
      */
     @JvmStatic
     fun compileRoutes(data: RoutesData) {
-        // Pass 1: register ids + aliases, so pass 2's element tags resolve against the complete roster.
+        // Pass 1: canonical keys, clash-checked.
         val defs = LinkedHashMap<String, RoutesData.RouteDef>()
-        val lookup = HashMap<String, String>()
+        val keyNorms = HashMap<String, String>()
         for ((rawKey, def) in data) {
             val id = rawKey.trim()
             val norm = RouteKey.normalize(id)
@@ -184,43 +198,87 @@ object RouteData {
                 LOGGER.warn("routes.json: blank route key skipped")
                 continue
             }
-            val clash = lookup[norm]
+            val clash = keyNorms[norm]
             if (clash != null) {
                 LOGGER.warn("routes.json: route '{}' collides with '{}'; skipped", id, clash)
                 continue
             }
-            lookup[norm] = id
+            keyNorms[norm] = id
             defs[id] = def
         }
+
+        // Pass 2: group by display name (normalized like any route token). A lone key keeps itself as the
+        // canonical id; once a name is shared, the name becomes the id, so the toggle is one saved token.
+        class Group(val displayName: String) {
+            val members = LinkedHashMap<String, RoutesData.RouteDef>()
+            var id: String = displayName
+        }
+        val groups = LinkedHashMap<String, Group>()
         for ((id, def) in defs) {
-            for (alias in def.aliases) {
-                val norm = RouteKey.normalize(alias)
-                if (norm.isEmpty()) continue
-                val taken = lookup[norm]
-                if (taken != null && taken != id) {
-                    LOGGER.warn("routes.json: alias '{}' of '{}' collides with '{}'; ignored", alias, id, taken)
-                } else {
-                    lookup[norm] = id
-                }
+            val displayName = displayNameOf(id, def.name)
+            groups.getOrPut(RouteKey.normalize(displayName)) { Group(displayName) }.members[id] = def
+        }
+        for (group in groups.values) {
+            if (group.members.size == 1) group.id = group.members.keys.first()
+        }
+
+        // Pass 3: the token lookup. Names + member keys first (the roster), then aliases, so an alias can
+        // never steal a roster token; every token resolves to its group's canonical id.
+        val lookup = HashMap<String, String>()
+        fun register(token: String, id: String, what: String, of: String) {
+            val norm = RouteKey.normalize(token)
+            if (norm.isEmpty()) return
+            val taken = lookup[norm]
+            if (taken != null && taken != id) {
+                LOGGER.warn("routes.json: {} '{}' of '{}' collides with '{}'; ignored", what, token, of, taken)
+            } else {
+                lookup[norm] = id
+            }
+        }
+        for (group in groups.values) {
+            register(group.displayName, group.id, "name", group.id)
+            for (key in group.members.keys) register(key, group.id, "route", group.id)
+        }
+        for (group in groups.values) {
+            for ((key, def) in group.members) {
+                for (alias in def.aliases) register(alias, group.id, "alias", key)
             }
         }
         routeLookup = lookup
 
-        // Pass 2: compile each route's phases and elements.
+        // Pass 4: compile each route — the union of its members' phases gates tagged class-file elements;
+        // each member's own elements keep the member's phases (overlaid per part).
         val compiled = LinkedHashMap<String, CompiledRoute>()
-        for ((id, def) in defs) {
-            val routePhases = EnumSet.noneOf(DungeonPhase::class.java)
-            for (name in def.bosses) {
-                val phase = DungeonPhase.fromBossName(name)
-                if (phase != DungeonPhase.NONE) routePhases.add(phase)
-                else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, id)
+        for (group in groups.values) {
+            val allPhases = EnumSet.noneOf(DungeonPhase::class.java)
+            var defaultOn = true
+            val parts = ArrayList<RoutePart>(group.members.size)
+            for ((key, def) in group.members) {
+                val memberPhases = EnumSet.noneOf(DungeonPhase::class.java)
+                for (name in def.bosses) {
+                    val phase = DungeonPhase.fromBossName(name)
+                    if (phase != DungeonPhase.NONE) memberPhases.add(phase)
+                    else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, key)
+                }
+                allPhases.addAll(memberPhases)
+                // One member opting out (`"defaultOn": false`) keeps the whole shared toggle off.
+                defaultOn = defaultOn && def.defaultOn
+                // Whatever the elements were tagged with, a route's own elements carry the route itself.
+                stampRoute(def.elements, group.id)
+                var elements = compilePhase(def.elements, group.id)
+                val startGuide = def.guide
+                if (startGuide != null) {
+                    // `"guide"` sugars a phase-start callout: shown the moment a member phase begins.
+                    val start = TimedCallout(startGuide, 0, JSONDataLoader.timedMessage(startGuide, startGuide), group.id)
+                    elements = PhaseRoutes(elements.spots, elements.paths, listOf(start) + elements.callouts,
+                        elements.dbBlocks, elements.labels)
+                }
+                parts.add(RoutePart(memberPhases, elements))
             }
-            // Whatever the elements were tagged with, a route's own elements carry the route itself.
-            stampRoute(def.elements, id)
-            compiled[id] = CompiledRoute(
-                RouteInfo(id, displayNameOf(id, def.name), def.defaultOn),
-                routePhases,
-                compilePhase(def.elements),
+            compiled[group.id] = CompiledRoute(
+                RouteInfo(group.id, group.displayName, defaultOn),
+                allPhases,
+                parts,
             )
         }
         routeDefs = compiled
@@ -398,27 +456,31 @@ object RouteData {
     }
 
     /**
-     * Appends each route's shared elements to EVERY class in each of the route's phases (route callouts are
-     * ignored) — any class may run any route, so all of them carry the elements, gated per class at draw
-     * time by the route's dashboard toggle.
+     * Appends each route's shared elements — callouts included, gated at fire time by the route's dashboard
+     * toggle — to EVERY class in each of the route's phases: any class may run any route, so all of them
+     * carry the elements. Same-named members overlay one by one: each member's elements go only into that
+     * member's own phases.
      */
     private fun overlayRouteElements(compiled: EnumMap<DungeonClass, ClassRoutes>) {
         for (route in routeDefs.values) {
-            val el = route.elements
-            if (el.spots.isEmpty() && el.paths.isEmpty() && el.dbBlocks.isEmpty() && el.labels.isEmpty()) continue
-            for (classRoutes in compiled.values) {
-                for (phase in route.phases) {
-                    val existing = classRoutes.phases[phase]
-                    classRoutes.phases[phase] = if (existing == null) {
-                        PhaseRoutes(el.spots, el.paths, emptyList(), el.dbBlocks, el.labels)
-                    } else {
-                        PhaseRoutes(
-                            existing.spots + el.spots,
-                            existing.paths + el.paths,
-                            existing.callouts,
-                            existing.dbBlocks + el.dbBlocks,
-                            existing.labels + el.labels,
-                        )
+            for (part in route.parts) {
+                val el = part.elements
+                if (el.spots.isEmpty() && el.paths.isEmpty() && el.callouts.isEmpty() &&
+                    el.dbBlocks.isEmpty() && el.labels.isEmpty()) continue
+                for (classRoutes in compiled.values) {
+                    for (phase in part.phases) {
+                        val existing = classRoutes.phases[phase]
+                        classRoutes.phases[phase] = if (existing == null) {
+                            PhaseRoutes(el.spots, el.paths, el.callouts, el.dbBlocks, el.labels)
+                        } else {
+                            PhaseRoutes(
+                                existing.spots + el.spots,
+                                existing.paths + el.paths,
+                                existing.callouts + el.callouts,
+                                existing.dbBlocks + el.dbBlocks,
+                                existing.labels + el.labels,
+                            )
+                        }
                     }
                 }
             }
@@ -433,12 +495,16 @@ object RouteData {
         return ClassRoutes(phases)
     }
 
-    /** Compiles one phase-shaped element body (also the shape of a route's own elements). */
-    private fun compilePhase(phaseData: JSONData.PhaseData): PhaseRoutes =
+    /**
+     * Compiles one phase-shaped element body (also the shape of a route's own elements). [calloutRoute] is
+     * the owning route for a route body — its callouts fire only while the class runs the route — and
+     * `null` for a class file's phase, whose callouts stay ungated.
+     */
+    private fun compilePhase(phaseData: JSONData.PhaseData, calloutRoute: String? = null): PhaseRoutes =
         PhaseRoutes(
             phaseData.spots.mapNotNull(::compileSpot),
             phaseData.paths.mapNotNull(::compilePath),
-            phaseData.callouts.mapNotNull(::compileCallout),
+            phaseData.callouts.mapNotNull { compileCallout(it, calloutRoute) },
             phaseData.dbBlocks.mapNotNull(::compileDbBlocks),
             phaseData.labels.mapNotNull(::compileLabel),
         )
@@ -475,9 +541,9 @@ object RouteData {
             path.points.map { Vec3.atCenterOf(blockPos(it)) })
     }
 
-    private fun compileCallout(callout: JSONData.CalloutData): TimedCallout? {
+    private fun compileCallout(callout: JSONData.CalloutData, route: String?): TimedCallout? {
         val key = callout.guide ?: return null // no guide key, nothing to show
-        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key))
+        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key), route)
     }
 
     private fun compileDbBlocks(box: JSONData.BoxData): DbBlocks? {

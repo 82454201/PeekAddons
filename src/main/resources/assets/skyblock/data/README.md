@@ -4,7 +4,8 @@ This folder holds the editable F7/M7 boss data. There is **one file per class** 
 `archer.json`, `berserker.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
 `guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), `routes.json`
 (the routes and their elements), `goldor.json` (the terminal phase's objectives, assigned to
-classes), `countdowns.json` (HUD countdown widgets), and `theme.json` (dashboard appearance).
+classes), `countdowns.json` (HUD countdown widgets), `nicks.json` (decorated player nicks), and
+`theme.json` (dashboard appearance).
 
 On first launch each file is copied to `config/peekaddons/<name>.json`; **that copy is what the game
 reads and what you edit**. Re-read your edits live with `/pa reload` (or `/pa dev fullreload` to
@@ -139,7 +140,9 @@ Floating **in-world text** at a block position (no beacon, no tracer).
 ### `callouts`
 
 A **timed Guide message** — not a placed object, but phase-scoped guidance. Shown on the Guide HUD
-widget `atSec` into the phase.
+widget `atSec` into the phase. In a class file it always fires; written in a
+[`routes.json`](#routesjson-routes) route body it fires only while the class runs that route (see
+also the route-level `"guide"` shorthand there).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -232,6 +235,11 @@ See the [`sections`](#sections-goldor-only) example above: Early Enter 2 lives i
 `mechanics`, and Coring in section `"2"`'s. For a route that shouldn't be tied to a section, put it
 under section `"0"` (always visible) — it's then gated by the toggle alone.
 
+The **`ssc`** route (camping the Simon Says device so the healer can leap to you) owns its device
+spot — with its `sscTrigger` guide message and `atSSC` party-chat callout — in `routes.json` the
+same way, announces itself when its phase starts (`"guide": "sscStart"`), and starts off
+(`"defaultOn": false`): whoever camps SS toggles it on, whatever class they run.
+
 The last six are the **Maxor crystal routes** — the three ways up to a crystal (the Bonzo-staff
 jump, Jerrychine-gun climbing, Spring Boots), each placed per side, so left and right are separate
 routes. Both Bonzo routes own their whole element set (lava pool → jump → crystal → podium) in
@@ -259,14 +267,30 @@ is simply unused.
 }
 ```
 
-Referenced from a class file:
+Referenced from a spot's `trigger` (in a class file, or in a route's own elements — the bundled
+`ssc` route in [`routes.json`](#routesjson-routes) uses this one):
 
 ```jsonc
 "trigger": { "guide": "ssc", "partyChat": "atSSC" }
 ```
 
-(Routes like Early Enter 2 are **not** a separate file — they live in each class's own JSON as normal
-elements tagged with a [mechanic](#mechanics).)
+---
+
+## `nicks.json` (decorated player nicks)
+
+A flat map of **player name → `§`-coded replacement**. Wherever a rendered line contains the name as a
+whole word — the in-world name tag (Hypixel's armor-stand stand-ins included) and the tab list — the
+decorated version is spliced over just the name, so rank prefixes and class suffixes around it survive.
+Purely client-side: only players running the mod see it.
+
+Values take the vanilla codes (`§0`–`§f`, `§k`–`§o`, `§r`) plus the `§x§R§R§G§G§B§B` hex form, so
+per-character gradients work; a color code resets the modifiers, exactly like chat.
+
+```jsonc
+{
+  "Peek82454201": "§x§2§A§9§2§5§9§l§oP§x§3§D§9§3§5§2§l§oe…"
+}
+```
 
 ---
 
@@ -285,7 +309,19 @@ Optional metadata per route: `"name"` sets the dashboard toggle label (omitted, 
 the key — `"earlyEnter2"` → "Early Enter 2"); `"aliases"` lists extra tokens that resolve to the
 route wherever a route name is accepted (element tags, presets, countdown `route` gates);
 `"defaultOn": false` keeps the route out of the pre-enabled set a **brand-new** class config starts
-with. A route may also carry its **own elements**, written directly in the route object with the
+with (on a shared name, one member's `false` keeps the whole toggle off); `"guide"` names a
+[`guide.json`](#guidejson) `timedMessages` key shown on the Guide widget the moment one of the
+route's `bosses` phases starts — shorthand for a [`callouts`](#callouts) entry at `atSec` 0. Both
+it and any `callouts` list written in a route body fire only for classes running the route (the
+dashboard toggle), unlike a class file's own callouts, which are never gated.
+
+**Keys that share a display name are one route.** Names match like any route token
+(case-insensitive, `_`/`-`/spaces ignored), and the dashboard shows a **single toggle** — labeled
+with the shared name, at the first member's position in the file — that gates every member's
+elements at once. Each member still declares its own `bosses` and its own elements, which show only
+in that member's phases, so one strat can be split across keys (say, a setup spot in one boss and a
+trigger spot in another) and still ride one switch. Element tags, presets, and countdown gates may
+name the shared name or any member key — they all resolve to the same toggle. A route may also carry its **own elements**, written directly in the route object with the
 same shape as a phase body (`spots`/`paths`/`dbBlocks`/`labels`, flat or nested in `sections`) —
 they are defined once and drawn, in the route's phases, for whichever classes have the toggle on:
 

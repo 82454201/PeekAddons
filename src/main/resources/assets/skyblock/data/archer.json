@@ -1,29 +1,5 @@
 {
   "phases": {
-    "BOSS_MAXOR,BOSS_STORM": {
-      "spots": [
-        {
-          "label": "SSC",
-          "pos": [
-            [
-              109,
-              120,
-              93
-            ],
-            [
-              108,
-              120,
-              94
-            ]
-          ],
-          "tracer": true,
-          "trigger": {
-            "guide": "ssc",
-            "partyChat": "atSSC"
-          }
-        }
-      ]
-    },
     "BOSS_MAXOR": {
       "callouts": [
         {
