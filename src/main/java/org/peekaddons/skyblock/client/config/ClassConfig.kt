@@ -17,7 +17,7 @@ class ClassConfig() {
     @JvmField var hiddenPhases: MutableSet<DungeonPhase> = EnumSet.noneOf(DungeonPhase::class.java)
 
     /*
-     * The routes.json routes this class runs, as route tokens matched through RouteKey.normalize (so older
+     * The roster routes this class runs, as route tokens matched through RouteKey.normalize (so older
      * saved forms like EARLY_ENTER_2 keep matching earlyEnter2). Everything absent is off. Older builds
      * persisted this under "enabledMechanics"; both keys load.
      */

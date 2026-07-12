@@ -23,6 +23,11 @@ object WaypointBuilder {
         @JvmField val waypoints: List<Waypoint>,
     )
 
+    /** The block-watch triggers for the local class in the given phase (empty if none). */
+    @JvmStatic
+    fun blockTriggersFor(phase: DungeonPhase, dungeonClass: DungeonClass): List<RouteData.BlockTrigger> =
+        RouteData.phase(dungeonClass, phase)?.blockTriggers ?: emptyList()
+
     /** The timed callouts for the local class in the given phase (empty if none). */
     @JvmStatic
     fun calloutsFor(phase: DungeonPhase, dungeonClass: DungeonClass): List<RouteData.TimedCallout> =
@@ -90,7 +95,7 @@ object WaypointBuilder {
 
     /**
      * The shared visibility gate for a compiled element (spot, path, db-block group, label): hidden while its
-     * Goldor section is not current, when its route (`routes.json`) doesn't belong in this phase, or when
+     * Goldor section is not current, when its route (`the route roster`) doesn't belong in this phase, or when
      * the class has the route toggled off in the dashboard (the toggle is the only per-class gate —
      * any class may run any route, and the `/pa dev` preview honors it too, so toggling is visible there).
      * `sections == null` ignores the section gate; `config == null` bypasses the route + toggle gates.

@@ -115,7 +115,7 @@ object Commands {
     private fun devCountdown(context: CommandContext<FabricClientCommandSource>): Int {
         val started = Countdowns.startTest()
         context.source.sendFeedback(
-            Component.literal("Started $started test countdown(s) from countdowns.json."),
+            Component.literal("Started $started test countdown(s) from the route files."),
         )
         return Command.SINGLE_SUCCESS
     }

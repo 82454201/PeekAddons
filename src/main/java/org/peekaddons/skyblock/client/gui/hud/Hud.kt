@@ -13,7 +13,6 @@ import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.gui.hud.widgets.CountdownWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
-import org.peekaddons.skyblock.client.gui.hud.widgets.PyWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.Widget
 
 /**
@@ -39,15 +38,15 @@ class Hud : HudElement {
     companion object {
         private val ID = Identifier.parse("skyblock:hud")
 
-        /** The always-present widgets; data-driven [CountdownWidget]s from countdowns.json are appended. */
+        /** The always-present widgets; the route-declared [CountdownWidget]s are appended. */
         private val BUILTIN: List<Widget> =
-            listOf(PyWidget(), GuideWidget())
+            listOf(GuideWidget())
 
         private var all: List<Widget> = BUILTIN
         private var countdownsVersion = -1
 
         /**
-         * All editable HUD widgets: the built-ins plus one [CountdownWidget] per countdowns.json entry.
+         * All editable HUD widgets: the built-ins plus one [CountdownWidget] per route-declared countdown.
          * Rebuilt lazily whenever [Countdowns] recompiles (`/pa reload`); client thread only.
          */
         @JvmStatic

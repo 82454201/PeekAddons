@@ -7,12 +7,12 @@ import org.peekaddons.skyblock.client.command.Commands
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.JSONDataLoader
 import org.peekaddons.skyblock.client.dungeon.Countdowns
+import org.peekaddons.skyblock.client.dungeon.TickTimers
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonManager
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.dungeon.DungeonPlayer
 import org.peekaddons.skyblock.client.dungeon.DungeonState
-import org.peekaddons.skyblock.client.dungeon.TickTimers
 import org.peekaddons.skyblock.client.gui.dashboard.Keybinds
 import org.peekaddons.skyblock.client.gui.hud.Hud
 import org.peekaddons.skyblock.client.gui.render.NVGPIPRenderer
@@ -33,7 +33,7 @@ object SkyblockClient : ClientModInitializer {
     fun dungeon(): DungeonState = DUNGEON.state()
 
     override fun onInitializeClient() {
-        // Data first: a brand-new class config seeds its enabled routes from routes.json's defaultOn flags,
+        // Data first: a brand-new class config seeds its enabled routes from the roster's defaultOn flags,
         // so the routes must be compiled before the config loads.
         JSONDataLoader.init() // seed + load the per-class F7 data JSON files
         PeekConfig.get() // load settings from disk (or create defaults)
@@ -53,10 +53,10 @@ object SkyblockClient : ClientModInitializer {
         // (boxes, beams, distance labels) via the vanilla gizmo system each tick.
         WaypointRenderer(DUNGEON.state()).register()
 
-        // F7 boss-ability tick timers (PY) — chat-triggered, decremented per tick.
+        // Backend boss-ability tick timers (Odin's model) — chat-armed, per-server-tick, no widget.
         TickTimers.register()
 
-        // Data-driven countdown widgets (countdowns.json, e.g. EE2/Thunder) — started by run phases.
+        // Route-declared countdown widgets — started by run phases or watched blocks.
         Countdowns.register()
 
         // The HUD layer (e.g. the "EARLY ENTER 2" Goldor countdown), positioned via /pa hud.

@@ -5,8 +5,8 @@ import net.minecraft.network.chat.Component
 import java.util.Locale
 
 /**
- * A HUD countdown over a tick-driven timer — one of [org.peekaddons.skyblock.client.dungeon.TickTimers] or a
- * `countdowns.json` entry ([CountdownWidget]) — shown as `LABEL: 4.8s` and color-coded by how much time is
+ * A HUD countdown over a tick-driven timer — a route-declared countdown ([CountdownWidget]) — shown as
+ * `LABEL: 4.8s` and color-coded by how much time is
  * left (green > 66%, yellow > 33%, else red), Odin-style. Hidden while the timer is inactive. Subclasses bind
  * it to a specific timer via [remainingTicks].
  */

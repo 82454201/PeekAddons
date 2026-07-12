@@ -1,0 +1,9 @@
+{
+  "name": "Necron Tank",
+  "bosses": ["NECRON"],
+  "defaultOn": false,
+  "spots": [
+    { "label": "Dropdown", "pos": [54, 64, 114], "tracer": true },
+    { "label": "Middle", "pos": [54, 65, 82], "tracer": true }
+  ]
+}

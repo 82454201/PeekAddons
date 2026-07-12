@@ -1,11 +1,11 @@
 # F7 waypoint data — file & object reference
 
-This folder holds the editable F7/M7 boss data. There is **one file per class** —
-`archer.json`, `berserker.json`, `healer.json`, `mage.json`, `tank.json` — plus the shared
-`guide.json` (Guide-widget text), `partychat.json` (party-chat message templates), `routes.json`
-(the routes and their elements), `goldor.json` (the terminal phase's objectives, assigned to
-classes), `countdowns.json` (HUD countdown widgets), `nicks.json` (decorated player nicks), and
-`theme.json` (dashboard appearance).
+This folder holds the editable F7/M7 boss data. Everything placeable lives in the **`routes/`
+folder (one file per route)** and `goldor.json` (the terminal phase's objectives, assigned to
+classes); beside them sit the shared `guide.json` (Guide-widget text), `partychat.json` (party-chat
+message templates), `nicks.json` (decorated player nicks), and `theme.json` (dashboard appearance).
+There are no per-class data files — classes differ only by which route toggles they enable and
+their goldor.json assignments.
 
 On first launch each file is copied to `config/peekaddons/<name>.json`; **that copy is what the game
 reads and what you edit**. Re-read your edits live with `/pa reload` (or `/pa dev fullreload` to
@@ -24,36 +24,21 @@ Coordinates are Minecraft block coords `[x, y, z]` (integers).
 
 ## File shape
 
+A route file (`routes/<key>.json`) declares its metadata, then its elements **flat** — shown in
+every phase its `bosses` lists — or, for Goldor routes, nested in
+[`sections`](#sections-goldor-only) (section gate):
+
 ```jsonc
 {
-  "phases": {
-    "BOSS_MAXOR": { /* elements, flat */ },
-    "BOSS_GOLDOR": {
-      "sections": {
-        "1": {
-          /* elements shown in section 1 */
-          "mechanics": { /* elements gated by section 1 AND a mechanic toggle */ }
-        }
-      }
-    }
-  }
+  "name": "Early Enter 2",
+  "bosses": ["GOLDOR"],          // MAXOR / STORM / GOLDOR / NECRON, one or several
+  "defaultOn": false,
+  "spots": [ /* elements, flat */ ],
+  "sections": { "1": { /* elements shown while section 1 is current */ } }
 }
 ```
 
-Each key under `"phases"` is a **boss phase**. A phase lists its elements **flat**
-(`spots`, `paths`, `dbBlocks`, `labels`, `callouts` — ungated) or, for `BOSS_GOLDOR`, nested in
-[`sections`](#sections-goldor-only) (section gate). A section can further nest a
-[`mechanics`](#mechanics) map, adding a dashboard-toggle gate on top of the section.
-
-| Phase key | Boss |
-|---|---|
-| `BOSS_MAXOR` | Maxor |
-| `BOSS_STORM` | Storm |
-| `BOSS_GOLDOR` | Goldor (terminals) |
-| `BOSS_NECRON` | Necron |
-
-A **combined key** shares one block of data across several phases, e.g.
-`"BOSS_MAXOR,BOSS_STORM": { … }`. A single-phase key of the same name overrides it field-by-field.
+See [`routes/`](#routes-the-route-files) for the full metadata reference.
 
 ---
 
@@ -71,7 +56,7 @@ Every element below can carry two optional **gates**, both expressed by *where* 
 
 A destination **waypoint** (a beacon/marker you path to). Spots in a phase are linked head-to-tail
 by tracer lines in list order (the "tracer chain"). Chains stay **inside a route**: a route's spots
-chain together, the class's own untagged spots chain together, and no line ever crosses between
+chain together, the goldor.json spots chain together, and no line ever crosses between
 routes.
 
 | Field | Type | Meaning |
@@ -82,6 +67,7 @@ routes.
 | `icon` | string, optional | An [icon name](#icons) drawn on the marker. |
 | `fromSec` / `untilSec` | int, optional | Time window in seconds into the phase; outside it the spot is hidden. Omit = whole phase. |
 | `trigger` | object, optional | A proximity [`trigger`](#trigger-nested-in-a-spot). |
+| `countdown` | number, optional | **Route spots only**: seconds of a [countdown widget](#countdown-widgets-route-declared) dedicated to the route, starting when the route's phase opens. Its id is the **route id** (usable in `followsCountdown` and as the `/pa hud` tag), its label the route's `name`, and its widget obeys the route's toggle. One per route. |
 | `mechanic` | string, optional | See gates above. |
 
 ```jsonc
@@ -115,7 +101,7 @@ db-block color.
 |---|---|---|
 | `from` | `[x,y,z]` | One corner (inclusive). |
 | `to` | `[x,y,z]` | Opposite corner (inclusive). |
-| `followsCountdown` | string, optional | The **name of a [`countdowns.json`](#countdownsjson-hud-countdown-widgets) countdown**: the tint follows its state — configured color before it starts, red while it runs, green once it has ended. Omit for a plain block. |
+| `followsCountdown` | string, optional | The **id of a [route-declared countdown](#countdown-widgets-route-declared)** (= the route id): the tint follows its state — configured color before it starts, red while it runs, green once it has ended. Omit for a plain block. |
 | `mechanic` | string, optional | See gates above. |
 
 ```jsonc
@@ -140,17 +126,42 @@ Floating **in-world text** at a block position (no beacon, no tracer).
 ### `callouts`
 
 A **timed Guide message** — not a placed object, but phase-scoped guidance. Shown on the Guide HUD
-widget `atSec` into the phase. In a class file it always fires; written in a
-[`routes.json`](#routesjson-routes) route body it fires only while the class runs that route (see
-also the route-level `"guide"` shorthand there).
+widget `atSec` into the phase, only while the class runs the [route](#routes-the-route-files) it
+is written in (see also the route-level `"guide"` shorthand there).
 
 | Field | Type | Meaning |
 |---|---|---|
 | `guide` | string | Key into [`guide.json`](#guidejson) `timedMessages`. |
 | `atSec` | int | Seconds into the phase to show it. |
+| `followsCountdown` | string, optional | A [route-declared countdown](#countdown-widgets-route-declared) id (= the route id): `atSec` then counts from that countdown's latest (re)start instead of the phase start, and the callout **re-fires on every restart** (a pillar that re-forms and breaks again re-cues). An `atSec` at/past the countdown's length fires as it runs out. |
 
 ```jsonc
 { "guide": "dpsMaxorBeam", "atSec": 20 }
+
+// anchored to a countdown: 5s after the "py" widget (re)starts
+{ "guide": "pyLowerPillar", "followsCountdown": "py", "atSec": 5 }
+```
+
+### `blockTriggers`
+
+A **watched block**: when the block at `pos` turns to air, its `trigger` fires — the Guide message
+shows and any `partyChat` callout sends, exactly like walking into a triggered spot. A watch arms
+only once its block has been **seen** as non-air (its chunk must be loaded, so approaching the
+arena can't false-fire) and re-arms when the block re-forms — a pillar that respawns re-triggers.
+It is gated by the route's dashboard toggle like any route element, and may sit in `sections`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pos` | `[x,y,z]` | The block to watch. |
+| `trigger` | object | Same shape as a spot's [`trigger`](#trigger-nested-in-a-spot). |
+| `countdown` | number, optional | **Route block-triggers only**: seconds of a [countdown widget](#countdown-widgets-route-declared) dedicated to the route, starting when the watched block breaks (and restarting when it re-forms and breaks again). Same id/label/gating rules as a spot's `countdown`. |
+| `label` | string, optional | Names it in the dashboard Callouts tab (required for its `partyChat` to be toggleable/editable there). |
+| `mechanic` | string, optional | See gates above. |
+
+```jsonc
+"blockTriggers": [
+  { "label": "PY", "pos": [109, 170, 94], "trigger": { "guide": "py" } }
+]
 ```
 
 ### `trigger` (nested in a spot)
@@ -181,8 +192,9 @@ section** — a section's elements appear when you reach it and disappear once y
 advances on Hypixel's `"The gate has been destroyed!"` chat line (and the core entrance opening).
 
 Keys are the order, so gaps are fine — a class only lists the sections it actually has elements in.
-Each section value holds the same element lists (`spots`, `paths`, `dbBlocks`, `labels`), and may also
-hold a [`mechanics`](#mechanics) map to gate some of its children on a dashboard toggle as well.
+Each section value holds the same element lists (`spots`, `paths`, `dbBlocks`, `labels`,
+`blockTriggers`), and may also hold a [`mechanics`](#mechanics) map to gate some of its children on
+a dashboard toggle as well.
 
 ```jsonc
 "BOSS_GOLDOR": {
@@ -224,26 +236,27 @@ A **`mechanics`** map lives **inside a section** (keyed by route) and nests the 
 route owns. Those children are gated by **both** the section they're in **and** the route — hidden
 unless the local class has that route enabled.
 
-**Routes are defined by [`routes.json`](#routesjson-routes) alone** — there is no list in code. A
-route exists by having a key in that file; the dashboard shows a toggle for every one, for every
-class, in file order. A `mechanic` tag (or `mechanics` map key) that names no routes.json route is
+**Routes are defined by the [`routes/` folder](#routes-the-route-files) alone** — there is no list
+in code. A route exists by having a file there; the dashboard shows a toggle for every one, for
+every class, in filename order. A `mechanic` tag (or `mechanics` map key) that names no route is
 **ungoverned**: it warns in the log and the element shows unconditionally. Route names are matched
-case-insensitively ignoring `_`/`-`/spaces (so `earlyEnter2`, `EARLY_ENTER_2`, and any declared
-alias like `ee2` all resolve to the same route — older saved configs keep working).
+case-insensitively ignoring `_`/`-`/spaces (so `earlyEnter2`, `EARLY_ENTER_2`, and the route's
+`name` all resolve to the same route — older saved configs keep working).
 
 See the [`sections`](#sections-goldor-only) example above: Early Enter 2 lives in section `"1"`'s
 `mechanics`, and Coring in section `"2"`'s. For a route that shouldn't be tied to a section, put it
 under section `"0"` (always visible) — it's then gated by the toggle alone.
 
 The **`ssc`** route (camping the Simon Says device so the healer can leap to you) owns its device
-spot — with its `sscTrigger` guide message and `atSSC` party-chat callout — in `routes.json` the
+spot — with its `sscTrigger` guide message and `atSSC` party-chat callout — in `routes/ssc.json` the
 same way, announces itself when its phase starts (`"guide": "sscStart"`), and starts off
 (`"defaultOn": false`): whoever camps SS toggles it on, whatever class they run.
 
-The last six are the **Maxor crystal routes** — the three ways up to a crystal (the Bonzo-staff
-jump, Jerrychine-gun climbing, Spring Boots), each placed per side, so left and right are separate
-routes. Both Bonzo routes own their whole element set (lava pool → jump → crystal → podium) in
-`routes.json`; every class sees all six toggles and picks its way (and side) by toggling. All six
+The six **Maxor crystal routes** (`leftBonzoJump`/`rightBonzoJump`/`leftJerrychine`/
+`rightJerrychine`/`leftSpringBoots`/`rightSpringBoots`) are the three ways up to a crystal (the
+Bonzo-staff jump, Jerrychine-gun climbing, Spring Boots), each placed per side, so left and right
+are separate routes. Both Bonzo routes own their whole element set (lava pool → jump → crystal →
+podium); every class sees all six toggles and picks its way (and side) by toggling. All six
 start **off** (`"defaultOn": false`) so each player opts into their way up. The Jerrychine and
 Spring Boots routes are declared but have no elements yet — write them into the route object the
 same way.
@@ -267,8 +280,8 @@ is simply unused.
 }
 ```
 
-Referenced from a spot's `trigger` (in a class file, or in a route's own elements — the bundled
-`ssc` route in [`routes.json`](#routesjson-routes) uses this one):
+Referenced from a spot's `trigger` (the bundled `ssc` [route](#routes-the-route-files) uses this
+one):
 
 ```jsonc
 "trigger": { "guide": "ssc", "partyChat": "atSSC" }
@@ -294,10 +307,14 @@ per-character gradients work; a color code resets the modifiers, exactly like ch
 
 ---
 
-## `routes.json` (routes)
+## `routes/` (the route files)
 
-**The route roster.** Every key in this file defines a route — keys are free-form (`"earlyEnter2"`,
-`"myNewStrat"`, …), and adding a key is all it takes to add a route: no code change, no rebuild.
+**The route roster: one file per route.** Each `routes/<key>.json` defines the route named by its
+filename — keys are free-form (`earlyEnter2.json`, `myNewStrat.json`, …), and dropping a file into
+the folder is all it takes to add a route: no code change, no rebuild. Files are read in filename
+order (that's the dashboard order), a file that fails to parse skips only that route, and a
+pre-folder single `routes.json` is split into the folder automatically on first load (your edits
+survive; the original is kept as `routes.json.old`).
 Each route declares **where it shows**: `bosses` lists the boss phases (multiple entries fine;
 `"GOLDOR"` and `"BOSS_GOLDOR"` both parse). There is **no class assignment**: every class gets a
 dashboard toggle for every route and opts in or out itself, so any class can try any route. A
@@ -306,56 +323,57 @@ class has enabled — anything not listed is off, so new routes never need confi
 someone turns them on.
 
 Optional metadata per route: `"name"` sets the dashboard toggle label (omitted, it's derived from
-the key — `"earlyEnter2"` → "Early Enter 2"); `"aliases"` lists extra tokens that resolve to the
-route wherever a route name is accepted (element tags, presets, countdown `route` gates);
+the key — `"earlyEnter2"` → "Early Enter 2") — and both the key and the name resolve wherever a
+route is accepted (element tags, presets, countdown `route` gates);
 `"defaultOn": false` keeps the route out of the pre-enabled set a **brand-new** class config starts
-with (on a shared name, one member's `false` keeps the whole toggle off); `"guide"` names a
+with (on a shared name, one member's `false` keeps the whole toggle off — the bundled `py` route
+pairs this with a [`blockTriggers`](#blocktriggers) watch on the purple pillar); `"guide"` names a
 [`guide.json`](#guidejson) `timedMessages` key shown on the Guide widget the moment one of the
 route's `bosses` phases starts — shorthand for a [`callouts`](#callouts) entry at `atSec` 0. Both
 it and any `callouts` list written in a route body fire only for classes running the route (the
-dashboard toggle), unlike a class file's own callouts, which are never gated.
+dashboard toggle).
 
-**Keys that share a display name are one route.** Names match like any route token
-(case-insensitive, `_`/`-`/spaces ignored), and the dashboard shows a **single toggle** — labeled
-with the shared name, at the first member's position in the file — that gates every member's
-elements at once. Each member still declares its own `bosses` and its own elements, which show only
-in that member's phases, so one strat can be split across keys (say, a setup spot in one boss and a
-trigger spot in another) and still ride one switch. Element tags, presets, and countdown gates may
-name the shared name or any member key — they all resolve to the same toggle. A route may also carry its **own elements**, written directly in the route object with the
-same shape as a phase body (`spots`/`paths`/`dbBlocks`/`labels`, flat or nested in `sections`) —
-they are defined once and drawn, in the route's phases, for whichever classes have the toggle on:
+**Files that share a `name` are one route.** Names match like any route token (case-insensitive,
+`_`/`-`/spaces ignored), and the dashboard shows a **single toggle** — labeled with the shared
+name, at the first member's roster position — that gates every member's elements at once. Each
+member file still declares its own `bosses` and its own elements, which show only in that member's
+phases, so one strat can be split across files (say, a setup spot in one boss and a trigger spot in
+another) and still ride one switch. Element tags, presets, and countdown gates may name the shared
+name or any member key — they all resolve to the same toggle.
+
+A route may also carry its **own elements**, written directly in its file with the same shape as a
+phase body (`spots`/`paths`/`dbBlocks`/`labels`/`blockTriggers`, flat or nested in `sections`) —
+they are defined once and drawn, in the route's phases, for whichever classes have the toggle on.
+`routes/earlyEnter2.json`:
 
 ```jsonc
 {
-  "earlyEnter2": {
-    "aliases": ["ee2"],
-    "bosses": ["GOLDOR"],
-    "sections": {
-      "1": {
-        "spots":    [ { "label": "Early Enter 2", "pos": [95,121,121], "untilSec": 10 } ],
-        "dbBlocks": [ { "from": [95,121,122], "to": [95,122,124], "followsCountdown": "ee2" } ]
-      }
+  "name": "Early Enter 2",
+  "bosses": ["GOLDOR"],
+  "sections": {
+    "1": {
+      "spots":    [ { "label": "Early Enter 2", "pos": [95,121,121], "untilSec": 10 } ],
+      "dbBlocks": [ { "from": [95,121,122], "to": [95,122,124], "followsCountdown": "ee2" } ]
     }
-  },
-  "coring": { "name": "Coring", "bosses": ["GOLDOR"] }
+  }
 }
 ```
 
-Effects: route elements (and any class-file element still tagged with the route's mechanic) draw
+Effects: route elements draw
 only in the listed phases and only while the class's own toggle for the route is on (plus the
 section gate); the dashboard's **Routes** section shows a toggle for **every** route in every
-class's panel; a [`countdowns.json`](#countdownsjson-hud-countdown-widgets) countdown whose `route`
-names the route only shows its widget while that toggle is on. A mechanic with **no** entry here is
+class's panel; a [route-declared countdown](#countdown-widgets-route-declared)
+only shows its widget while that toggle is on. A mechanic with **no** entry here is
 ungoverned — its tagged elements show wherever they're placed. Unknown route keys/bosses warn in
-the log and are dropped; route `callouts` are ignored (timed callouts stay per class file).
+the log and are dropped.
 
 ## `goldor.json` (terminal-phase assignments)
 
 The Goldor terminal phase's objectives, defined **once** and **assigned to classes per objective**
-— this replaces per-class `BOSS_GOLDOR` blocks in the class files, so re-assigning a terminal is a
+— classes are assigned per objective here, so re-assigning a terminal is a
 one-line edit here instead of moving elements between files.
 
-`sections` is keyed by section order exactly like a class file's
+`sections` is keyed by section order exactly like a route file's
 [`sections`](#sections-goldor-only) (`"0"` = always visible; the section gate applies). Each
 section can list:
 
@@ -389,65 +407,26 @@ lists back into this file. Presets can rewrite the assignments too, via their
 }
 ```
 
-(A class file can still carry extra `BOSS_GOLDOR` content of its own — anything here is overlaid on
-top. Route content like Early Enter 2 or Coring stays in [`routes.json`](#routesjson-routes).)
+(Route content like Early Enter 2 or Coring stays in the [`routes/` files](#routes-the-route-files);
+anything here is overlaid on top of it.)
 
-## `countdowns.json` (HUD countdown widgets)
+## Countdown widgets (route-declared)
 
-Defines **countdown HUD widgets** without a rebuild: each top-level key is one widget, holding a
-`countdown` object. The widget shows `TEXT: 9.4s` counting down, color-coded by time left (green >
-66%, yellow > 33%, else red), and stays hidden until its countdown starts. The **key is the widget
-id**: its position is saved under it (drag it in `/pa hud`, where every entry appears
-automatically), so renaming a key forgets its saved position.
+There is no countdowns file: a **route declares its own countdown** with `"countdown": <seconds>`
+on one of its [spots](#spots) (starts when the route's phase opens — plus the phase's distinctive
+opener line, so a wipe restart re-arms it) or [blockTriggers](#blocktriggers) (starts when the
+watched block breaks, restarting when it re-forms and breaks again).
 
-```jsonc
-{
-  "ee2": {
-    "countdown": { "text": "EARLY ENTER 2", "time": 10, "type": "seconds",
-                   "startWhen": "TERMINALS", "route": "earlyEnter2" }
-  },
-  "thunder": {
-    "countdown": { "text": "THUNDER", "time": 28, "type": "seconds", "startWhen": "STORM" }
-  }
-}
-```
+The widget shows `NAME: 9.4s` counting down, color-coded by time left (green > 66%, yellow > 33%,
+else red), and stays hidden until its countdown starts. Its **id is the route id** — that's its
+`/pa hud` position tag, and what the same file's `followsCountdown` references (a db-block's tint,
+a callout's anchor) resolve against — its label is the route's `name`, and the widget shows only
+while the class's toggle for the route is on. One countdown per route.
 
-A db-block connects to a countdown by writing its key in
-[`followsCountdown`](#dbblocks) — the block's tint then follows that countdown's state.
-
-### `countdown`
-
-| Field | Type | Meaning |
-|---|---|---|
-| `time` | number | The duration, in the unit set by `type`. Fractional is fine (`4.75`). |
-| `text` | string | The label drawn next to the seconds counting down. Defaults to the key. |
-| `type` | `"seconds"` (default) or `"tick"` | The unit of `time`: real seconds (20 server ticks each) or raw server ticks. Either way the countdown is decremented once per **server** tick, so it stays in lockstep with the server clock even when its TPS dips. |
-| `startWhen` | string | The phase that starts (and restarts) it — one of the values below. |
-| `route` | string, optional | A [`routes.json`](#routesjson-routes) route key: the widget then shows only while the local class has that route's dashboard toggle on. The countdown itself still runs (a `followsCountdown` db-block keeps working); only the widget is gated. |
-
-### `startWhen` phases
-
-Every phase a countdown can start from. These are the boundaries Odin's **Time Split** module uses,
-so they are finer-grained than the class-file phase keys in one spot: the Goldor phase is split into
-`TERMINALS` (the phase opens) and `GOLDOR` (terminals done, core opening).
-
-| Value | Starts when | Chat trigger | Also accepted |
-|---|---|---|---|
-| `DUNGEON_START` | the run begins | Mort greets the party as the entrance opens | `START` |
-| `MAXOR` | Maxor's phase begins | first `[BOSS] Maxor:` line | `BOSS_MAXOR` |
-| `STORM` | Storm's phase begins | `[BOSS] Storm: Pathetic Maxor, just like expected.` | `BOSS_STORM` |
-| `TERMINALS` | Goldor terminals begin | `[BOSS] Goldor: Who dares trespass into my domain?` | `TERMS`, `BOSS_GOLDOR` |
-| `GOLDOR` | terminals done | `The Core entrance is opening!` | `CORE_OPENING`, `CORE` |
-| `NECRON` | Necron's phase begins | first `[BOSS] Necron:` line | `BOSS_NECRON` |
-| `DRAGONS` | the M7 dragons spawn | `[BOSS] Necron: All this for nothing` / Wither King | `WITHER_KING`, `BOSS_DRAGONS` |
-
-Values are case-insensitive. An unknown `startWhen`, a missing `countdown` object, or a
-non-positive `time` drops the entry with a warning in the log.
-
-The bundled default defines `ee2` (10s from the terminals opening, gated by the `earlyEnter2`
-route, followed by its db-block) and `thunder` (28s from Storm's spawn to the Thunder Strike).
-Only PY stays built in — it starts on a mid-phase boss shout rather than a phase, which
-`startWhen` can't express.
+The bundled Early Enter 2 (10s from the terminals opening, spot-declared, followed by its db-block)
+and PY (5s from the purple pillar breaking, blockTrigger-declared, driving the "LOWER THE PILLAR
+NOW" callout) are both defined this way in their route files. Code-level ability timers with no
+widget (Thunder, the PY shout timing) live in the `TickTimers` backend module, Odin-style.
 
 ## `guide.json` (Guide-widget text)
 
@@ -513,8 +492,8 @@ when applied. Exports include your current assignments automatically:
 "goldor": { "1": { "Terminal 3": "Healer", "Right lever": ["Archer"] } }
 ```
 
-Names are forgiving (case-insensitive, usual aliases): classes accept `"mage"`, colors the name or
-label, phases the short or full key (`"MAXOR"`/`"BOSS_MAXOR"`), routes any routes.json key or alias
+Names are forgiving (case-insensitive): classes accept `"mage"`, colors the name or
+label, phases the short or full key (`"MAXOR"`/`"BOSS_MAXOR"`), routes any route key or `name`
 ignoring `_`/`-`/spaces (`"earlyEnter2"`/`"EARLY_ENTER_2"`/`"ee2"`; the older `enabledMechanics`
 list key still loads). Anything unknown is skipped with a log warning instead of failing the whole
 preset.

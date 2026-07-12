@@ -1,0 +1,12 @@
+{
+  "name": "Maxor Tank",
+  "bosses": ["MAXOR"],
+  "defaultOn": false,
+  "spots": [
+    { "label": "Under Maxor", "pos": [73, 221, 53], "tracer": true, "untilSec": 10 },
+    { "label": "Laser", "pos": [73, 225, 76], "tracer": true, "fromSec": 10 }
+  ],
+  "callouts": [
+    { "guide": "leadMaxorBeam", "atSec": 10 }
+  ]
+}

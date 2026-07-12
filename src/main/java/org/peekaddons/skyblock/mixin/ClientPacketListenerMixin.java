@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Drives the {@link TickTimers} and {@link Countdowns} countdowns off the server's clock. The server batches
+ * Drives the {@link Countdowns} and {@link TickTimers} timers off the server's clock. The server batches
  * each tick's entity updates into one {@link ClientboundBundlePacket}, so a bundle arrives once per server
  * tick during a fight — making it a reliable per-server-tick signal that stays in lockstep even when the
  * server's TPS dips.

@@ -13,19 +13,31 @@
     ],
     "sscTrigger": [
       { "text": "Wait for healer to leap to you"}
+    ],
+    "pyBugattiReady": [
+      { "text": "CALIBRATE THE " },
+      { "text": "PURPLE", "color": "PURPLE", "bold": true },
+      { "text": " PAD!"}
     ]
   },
   "timedMessages": {
+    "pyBugattiInit": [
+      { "text": "CLEAR " },
+      { "text": "PURPLE", "color": "PURPLE", "bold": true },
+      { "text": " PAD!"}
+    ],
+    "pyLowerPillar": [
+      { "text": "LOWER THE PILLAR NOW", "color": "RED", "bold": true }
+    ],
     "sscStart": [
-      { "text": "Go to Simon Says NOW!"}
+      { "text": "Go to Simon Says "},
+      { "text": "NOW!", "color": "RED", "bold": true }
     ],
     "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
     "getLeftCrystal": [ { "text": "Get left crystal" } ],
     "placeLeftPodium": [ { "text": "Place left podium" } ],
     "getRightCrystal": [ { "text": "Get right crystal" } ],
     "placeRightPodium": [ { "text": "Place right podium" } ],
-    "dpsMaxorBeam": [ { "text": "DPS Maxor at beam" } ],
-    "preFireMaxor": [ { "text": "Pre-fire to aggro Maxor" } ],
-    "holdSafeSpot": [ { "text": "Hold safe spot" } ]
+    "dpsMaxorBeam": [ { "text": "DPS Maxor at beam" } ]
   }
 }

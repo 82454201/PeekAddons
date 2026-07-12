@@ -1,43 +1,47 @@
 package org.peekaddons.skyblock.client.dungeon
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
 import org.peekaddons.skyblock.client.SkyblockClient
 import org.peekaddons.skyblock.client.chat.ChatDispatcher
-import org.peekaddons.skyblock.client.data.CountdownsData
 import org.slf4j.LoggerFactory
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private val LOGGER = LoggerFactory.getLogger("skyblock/countdowns")
 
 /**
- * The data-driven countdowns from `countdowns.json`: each entry is a HUD widget whose timer starts when its
- * [CountdownStart] fires and then, like [TickTimers], is decremented once per **server** tick (driven by
- * `ClientPacketListenerMixin`), so the display stays in lockstep with the server even when its TPS dips.
- * A db-block whose `followsCountdown` names an entry here follows the same state for its tint (red while
- * running, green once [Def.finished]).
+ * The route-declared HUD countdowns: a route file puts `"countdown": <seconds>` on one of its spots
+ * (starting when the route's phase opens) or blockTriggers (starting when the watched block breaks), and
+ * [RouteData.compileRoutes][org.peekaddons.skyblock.client.data.RouteData] registers it here via
+ * [addRouteCountdown] on every (re)load. Each def is a HUD widget, decremented once per **server** tick
+ * (driven by `ClientPacketListenerMixin`), so the display stays in lockstep with the server even when its
+ * TPS dips. A db-block or callout whose `followsCountdown` names a def's id (= the route id) follows the
+ * same state — the block's tint (red while running, green once [Def.finished]), the callout's anchor.
  *
- * Start points come from the dungeon state machine's phase transitions plus the distinctive opener lines
- * (which re-arm a countdown on wipe restarts, where the re-spoken opener changes no phase). [compile] swaps
- * the defs on `/pa reload`; [org.peekaddons.skyblock.client.gui.hud.Hud] watches [version] and rebuilds its
- * widget list lazily — nothing here touches GUI or Fabric classes at load time, so the headless dashboard
- * preview can reload too.
+ * Phase starts fire from the dungeon state machine's transitions plus the distinctive opener lines (which
+ * re-arm a countdown on wipe restarts, where the re-spoken opener changes no phase).
+ * [org.peekaddons.skyblock.client.gui.hud.Hud] watches [version] and rebuilds its widget list lazily —
+ * nothing here touches GUI or Fabric classes at load time, so the headless dashboard preview can reload
+ * too. (Code-level ability timers with no widget live in [TickTimers], Odin-style.)
  */
 object Countdowns {
 
     /** One compiled countdown. `ticksLeft`/`finished` are the live state; both reset on restart. */
     class Def(
-        /** The countdowns.json key — the widget's HUD position id, its `/pa hud` name tag, and what a
-         *  db-block's `followsCountdown` refers to. */
+        /** The route id — the widget's HUD position id, its `/pa hud` name tag, and what a
+         *  `followsCountdown` refers to. */
         @JvmField val id: String,
-        /** The `text` label drawn next to the ticking seconds. */
+        /** The label drawn next to the ticking seconds (the route's display name). */
         @JvmField val label: String,
         @JvmField val totalTicks: Int,
-        @JvmField val start: CountdownStart,
+        /** The phase-boundary starts; empty for a countdown started only by its block watches. */
+        @JvmField val starts: Set<CountdownStart>,
+        /** Blocks that (re)start it when one turns to air (see [watchBlocks] for the arming rules). */
+        @JvmField val startBlocks: List<BlockPos>,
         /**
-         * The `route` gate, as written in the file: when set, the widget shows only while the class's
-         * dashboard toggle for that route is on. Kept as a raw token and resolved against routes.json at
-         * check time — the routes compile after the countdowns on each reload.
+         * The route gating the widget: shown only while the class's dashboard toggle for it is on. Kept
+         * as a raw token and resolved against the route roster at check time.
          */
         @JvmField val route: String?,
     ) {
@@ -46,7 +50,22 @@ object Countdowns {
 
         /** True once the countdown has run to zero — distinguishes "ended" from "not started yet". */
         @JvmField var finished: Boolean = false
+
+        /** Bumped on every (re)start — a monotonic generation, so once-per-start latches can key off it. */
+        @JvmField var startCount: Int = 0
+
+        /** Per-[startBlocks] arming: a watch fires only after its block was SEEN non-air (see [watchBlocks]). */
+        @JvmField val blockArmed: BooleanArray = BooleanArray(startBlocks.size)
+
+        /** (Re)starts the countdown from its full duration. */
+        fun restart() {
+            ticksLeft = totalTicks
+            finished = false
+            startCount++
+        }
     }
+
+    private val routeDefs = ArrayList<Def>()
 
     @Volatile private var defs: List<Def> = emptyList()
     @Volatile private var defsById: Map<String, Def> = emptyMap()
@@ -55,15 +74,63 @@ object Countdowns {
     /** Wall-clock deadline of a `/pa dev countdown` test run, or 0 — see [startTest]. */
     @Volatile private var testDeadlineMs = 0L
 
-    /** The compiled countdowns, in file order. */
+    /** The registered countdowns, in route-roster order. */
     @JvmStatic
     fun defs(): List<Def> = defs
 
-    /** The countdown a db-block's `followsCountdown` names, or `null`. */
+    /** The countdown a `followsCountdown` names, or `null`. */
     @JvmStatic
     fun byId(id: String): Def? = defsById[id]
 
-    /** Bumped on every [compile]; lets the HUD rebuild its widget list only when the data changed. */
+    /** Drops all route-declared countdowns; the roster compile re-adds them. Client thread only. */
+    @JvmStatic
+    fun clearRouteCountdowns() {
+        if (routeDefs.isEmpty()) return
+        routeDefs.clear()
+        rebuildDefs()
+    }
+
+    /**
+     * Registers a route-declared countdown (`"countdown": <seconds>` on a route's spot or blockTrigger):
+     * a dedicated widget for the route — its id and `/pa hud` tag are the ROUTE id (also what a
+     * `followsCountdown` in the same file names), its label the route's display name, and its widget is
+     * gated by the route's own toggle. Spots anchor the start to the route's phase(s) opening; block
+     * triggers to their watched block breaking. One countdown per route: a second declaration warns and
+     * is ignored. Returns the def, or `null` when skipped.
+     */
+    @JvmStatic
+    fun addRouteCountdown(routeId: String, label: String, seconds: Double,
+                          starts: Set<CountdownStart>, blocks: List<BlockPos>): Def? {
+        if (defsById.containsKey(routeId)) {
+            LOGGER.warn("route '{}': a countdown with that id already exists; ignored", routeId)
+            return null
+        }
+        if (starts.isEmpty() && blocks.isEmpty()) {
+            LOGGER.warn("route '{}': countdown has nothing to start it; ignored", routeId)
+            return null
+        }
+        val ticks = (seconds * 20.0).roundToInt()
+        if (ticks <= 0) {
+            LOGGER.warn("route '{}': countdown of {}s is not positive; ignored", routeId, seconds)
+            return null
+        }
+        val def = Def(routeId, label, ticks, starts, blocks, routeId)
+        routeDefs.add(def)
+        rebuildDefs()
+        return def
+    }
+
+    /** Republishes [routeDefs] into [defs]/[defsById] and bumps [version] for the HUD. */
+    private fun rebuildDefs() {
+        val combined = ArrayList<Def>(routeDefs)
+        val index = HashMap<String, Def>(combined.size)
+        for (def in combined) index.putIfAbsent(def.id, def)
+        defs = combined
+        defsById = index
+        compileVersion++
+    }
+
+    /** Bumped on every roster recompile; lets the HUD rebuild its widget list only when data changed. */
     @JvmStatic
     fun version(): Int = compileVersion
 
@@ -92,13 +159,40 @@ object Countdowns {
             }
         }
         // Test runs are client-tick driven (server bundles may not flow outside a fight); otherwise, left
-        // the dungeon: hide everything. (Within a run, countdowns are short and just run out.)
-        ClientTickEvents.END_CLIENT_TICK.register { _ ->
+        // the dungeon: hide everything. (Within a run, countdowns are short and just run out.) In a run,
+        // the tick also samples the block watches.
+        ClientTickEvents.END_CLIENT_TICK.register { client ->
             when {
                 testing() -> tickDown()
                 !SkyblockClient.dungeon().inDungeon() -> for (def in defs) {
                     def.ticksLeft = -1
                     def.finished = false
+                    def.blockArmed.fill(false)
+                }
+                else -> watchBlocks(client)
+            }
+        }
+    }
+
+    /**
+     * Samples every def's watched blocks and (re)starts its countdown when one turns to air. A watch arms
+     * only when its block is SEEN as non-air, fires on the flip to air, and re-arms on the next non-air
+     * sighting — so a pillar that re-forms re-triggers. Unloaded chunks read as air, so a position is
+     * sampled only while its chunk is loaded: approaching or leaving the arena can't false-fire.
+     */
+    private fun watchBlocks(client: Minecraft) {
+        if (!SkyblockClient.dungeon().inBoss()) return
+        val level = client.level ?: return
+        for (def in defs) {
+            val blocks = def.startBlocks
+            for (i in blocks.indices) {
+                val pos = blocks[i]
+                if (!level.hasChunkAt(pos)) continue
+                if (!level.getBlockState(pos).isAir) {
+                    def.blockArmed[i] = true
+                } else if (def.blockArmed[i]) {
+                    def.blockArmed[i] = false
+                    def.restart()
                 }
             }
         }
@@ -107,10 +201,7 @@ object Countdowns {
     /** (Re)starts every countdown bound to `start`. */
     private fun onStart(start: CountdownStart) {
         for (def in defs) {
-            if (def.start == start) {
-                def.ticksLeft = def.totalTicks
-                def.finished = false
-            }
+            if (start in def.starts) def.restart()
         }
     }
 
@@ -139,59 +230,10 @@ object Countdowns {
         val current = defs
         var maxTicks = 0
         for (def in current) {
-            def.ticksLeft = def.totalTicks
-            def.finished = false
+            def.restart()
             maxTicks = maxOf(maxTicks, def.totalTicks)
         }
         testDeadlineMs = System.currentTimeMillis() + maxTicks * 50L + 1000L
         return current.size
     }
-
-    /** Compiles the parsed `countdowns.json`, dropping (and warning about) invalid entries. */
-    @JvmStatic
-    fun compile(data: CountdownsData) {
-        val compiled = ArrayList<Def>(data.size)
-        val index = HashMap<String, Def>(data.size)
-        for ((key, entry) in data) {
-            val countdown = entry.countdown
-            if (countdown == null) {
-                LOGGER.warn("countdowns.json '{}' has no \"countdown\" object; dropped", key)
-                continue
-            }
-            val start = CountdownStart.fromName(countdown.startWhen)
-            if (start == null) {
-                LOGGER.warn(
-                    "countdowns.json '{}': unknown startWhen '{}' (see the README phase table); dropped",
-                    key, countdown.startWhen,
-                )
-                continue
-            }
-            val ticks = ticksOf(countdown.time, countdown.type, key)
-            if (ticks <= 0) {
-                LOGGER.warn("countdowns.json '{}': time {} is not positive; dropped", key, countdown.time)
-                continue
-            }
-            val def = Def(key, countdown.text ?: key, ticks, start, countdown.route)
-            compiled.add(def)
-            index[key] = def
-        }
-        defs = compiled
-        defsById = index
-        compileVersion++
-        LOGGER.info("Compiled {} countdown(s) from countdowns.json", compiled.size)
-    }
-
-    /** `time` in server ticks: `type` names its unit — `"seconds"` (default, ×20) or `"tick"` (raw). */
-    private fun ticksOf(time: Double, type: String?, key: String): Int =
-        when (type?.lowercase(Locale.ROOT) ?: "seconds") {
-            "seconds", "secs", "s" -> (time * 20.0).roundToInt()
-            "tick", "ticks" -> time.roundToInt()
-            else -> {
-                LOGGER.warn(
-                    "countdowns.json '{}': unknown type '{}' (use \"seconds\" or \"tick\"); assuming seconds",
-                    key, type,
-                )
-                (time * 20.0).roundToInt()
-            }
-        }
 }

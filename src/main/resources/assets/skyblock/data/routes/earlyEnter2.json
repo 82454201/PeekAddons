@@ -1,0 +1,23 @@
+{
+  "bosses": ["GOLDOR"],
+  "sections": {
+    "1": {
+      "spots": [
+        {
+          "label": "Early Enter 2",
+          "pos": [95, 121, 121],
+          "untilSec": 10,
+          "tracer": false,
+          "countdown": 10
+        }
+      ],
+      "dbBlocks": [
+        {
+          "from": [95, 121, 122],
+          "to": [95, 122, 124],
+          "followsCountdown": "earlyEnter2"
+        }
+      ]
+    }
+  }
+}

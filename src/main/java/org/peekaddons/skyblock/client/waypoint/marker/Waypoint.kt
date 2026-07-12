@@ -17,7 +17,7 @@ data class Waypoint(
     override val icon: Marker.Icon?,
     override val trigger: Marker.Trigger?,
     val tracer: Boolean,
-    /** The route id this waypoint belongs to (routes.json key); `null` = the class's own untagged spots. */
+    /** The route id this waypoint belongs to (route-roster key); `null` = the class's own untagged spots. */
     val route: String? = null,
 ) : Marker {
 

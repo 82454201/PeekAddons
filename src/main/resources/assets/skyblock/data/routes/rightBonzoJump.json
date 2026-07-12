@@ -1,0 +1,38 @@
+{
+  "bosses": ["MAXOR"],
+  "defaultOn": false,
+  "callouts":
+  { "guide":"getRightCrystal", "atSec": 0 },
+  "spots": [
+    {
+      "label": "Right lava pool",
+      "pos": [60, 220, 31],
+      "tracer": true,
+      "icon": "JUMP_BOOST"
+    },
+    {
+      "label": "Right Bonzo jump",
+      "pos": [59, 243, 30],
+      "tracer": true,
+      "icon": "BLAZE_ROD",
+      "trigger": {
+        "guide": "bonzoJump"
+      }
+    },
+    {
+      "label": "Right crystal",
+      "pos": [64, 238, 51],
+      "tracer": true
+    },
+    {
+      "label": "Right podium",
+      "pos": [52, 224, 41],
+      "tracer": true
+    }
+  ],
+  "paths": [
+    {
+      "points": [[59, 243, 30], [64, 238, 51]]
+    }
+  ]
+}

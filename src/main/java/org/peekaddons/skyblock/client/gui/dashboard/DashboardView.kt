@@ -127,7 +127,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         }
         items.add(CycleItem("Waypoint color", { cfg.color.label() }, { cfg.color.argb() }, { cfg.color = cfg.color.next() }))
 
-        // Per-class routes: a switch for every routes.json route, in file order — any class may try any route.
+        // Per-class routes: a switch for every roster route, in filename order — any class may try any route.
         val routes = RouteData.routes()
         if (routes.isNotEmpty()) {
             items.add(HeaderItem("Routes"))

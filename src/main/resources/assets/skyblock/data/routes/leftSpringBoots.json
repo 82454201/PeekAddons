@@ -1,0 +1,29 @@
+{
+  "bosses": ["MAXOR"],
+  "defaultOn": false,
+  "callouts":
+  { "guide":"getLeftCrystal", "atSec": 0 },
+  "spots": [
+    {
+      "label": "Left Spring Boots Jump",
+      "pos": [82, 221, 46],
+      "tracer": true,
+      "icon": "JUMP_BOOST"
+    },
+    {
+      "label": "Left crystal",
+      "pos": [82, 238, 51],
+      "tracer": true
+    },
+    {
+      "label": "Left podium",
+      "pos": [94, 224, 41],
+      "tracer": true
+    }
+  ],
+  "paths": [
+    {
+      "points": [[82, 223, 46], [82, 237, 48]]
+    }
+  ]
+}

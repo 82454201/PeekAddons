@@ -42,6 +42,11 @@ object Callouts {
                     val text = spot.trigger?.callout ?: continue
                     byLabel.putIfAbsent(label, Entry(label, callouts.textOr(label, text)))
                 }
+                for (blockTrigger in phaseRoutes.blockTriggers) {
+                    val label = blockTrigger.label ?: continue
+                    val text = blockTrigger.trigger.callout ?: continue
+                    byLabel.putIfAbsent(label, Entry(label, callouts.textOr(label, text)))
+                }
             }
         }
         return ArrayList(byLabel.values)

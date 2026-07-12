@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import org.peekaddons.skyblock.client.dungeon.CountdownStart
 import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
@@ -19,12 +20,12 @@ import java.util.EnumSet
 /**
  * The compiled, render-ready form of the F7 data. [JSONDataLoader] parses the per-class files into [JSONData]
  * POJOs and hands them to [compile], which converts everything heavy exactly once per (re)load — positions to
- * [AABB]s/[Vec3]s, `parts`/`guide` keys to [Component]s, route tags to canonical routes.json ids, db-block
+ * [AABB]s/[Vec3]s, `parts`/`guide` keys to [Component]s, route tags to canonical route ids, db-block
  * boxes to per-block [AABB] lists. The per-tick builders then only gate-filter and tint, instead of
  * re-walking Gson trees and rebuilding components 20×/second.
  *
- * Routes are dynamic: `routes.json` is the sole roster (see [compileRoutes]/[routes]); nothing about a
- * route's identity lives in code.
+ * Routes are dynamic: the `routes/` folder is the sole roster — one file per route (see
+ * [compileRoutes]/[routes]); nothing about a route's identity lives in code.
  */
 object RouteData {
 
@@ -45,7 +46,7 @@ object RouteData {
 
     /**
      * The gates shared by every placed element (spot, path, db-block group, label): the Goldor section it
-     * belongs to (`0` = always) and the route it's tagged with — the canonical routes.json key, or `null`
+     * belongs to (`0` = always) and the route it's tagged with — the canonical route id, or `null`
      * for an untagged element (never route-gated).
      */
     open class Gated internal constructor(
@@ -86,13 +87,16 @@ object RouteData {
     /**
      * A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key].
      * [route] is the canonical route id gating it (checked against the class's dashboard toggle at fire
-     * time) for a callout carried by a routes.json route; `null` for a class file's own, never gated.
+     * time) for a callout carried by a route; `null` for a class file's own, never gated.
+     * A non-null [countdown] re-anchors [atSec] to that countdown's latest (re)start instead of the phase
+     * start — the callout then re-fires once per countdown start (its `startCount` is the latch).
      */
     class TimedCallout internal constructor(
         @JvmField val key: String,
         @JvmField val atSec: Int,
         @JvmField val message: Component,
         @JvmField val route: String? = null,
+        @JvmField val countdown: Countdowns.Def? = null,
     )
 
     /** One JSON db-block box, expanded to its per-block highlight [boxes]. */
@@ -110,6 +114,18 @@ object RouteData {
         @JvmField val center: Vec3,
     ) : Gated(sectionOrder, route)
 
+    /**
+     * A compiled block-watch trigger: when the block at [pos] turns to air, [trigger] fires like a spot's
+     * containment trigger (Guide message + optional party-chat callout). [label] names it in the dashboard
+     * Callouts tab. Watched per tick by the renderer with the same arming rules as countdown block starts.
+     */
+    class BlockTrigger internal constructor(
+        sectionOrder: Int, route: String?,
+        @JvmField val pos: BlockPos,
+        @JvmField val label: String?,
+        @JvmField val trigger: Marker.Trigger,
+    ) : Gated(sectionOrder, route)
+
     /** One phase's compiled route data for a class. */
     class PhaseRoutes internal constructor(
         @JvmField val spots: List<Spot>,
@@ -117,6 +133,7 @@ object RouteData {
         @JvmField val callouts: List<TimedCallout>,
         @JvmField val dbBlocks: List<DbBlocks>,
         @JvmField val labels: List<TextLabel>,
+        @JvmField val blockTriggers: List<BlockTrigger>,
     )
 
     /** One class's compiled routes. */
@@ -135,11 +152,11 @@ object RouteData {
     fun phase(dungeonClass: DungeonClass, phase: DungeonPhase): PhaseRoutes? =
         classes[dungeonClass]?.phases?.get(phase)
 
-    // --- routes (routes.json) ----------------------------------------------------------------------
+    // --- routes (the routes/ folder) -----------------------------------------------------------------
 
     /**
      * One dashboard route as the rest of the mod sees it: [id] is the canonical token everything is gated
-     * by — the routes.json key, or the shared display name once several keys carry that name (same-named
+     * by — the route's file name, or the shared display name once several keys carry that name (same-named
      * routes are ONE route: a single toggle covering every member) — and [displayName] its dashboard label.
      */
     class RouteInfo internal constructor(
@@ -157,7 +174,7 @@ object RouteData {
     @Volatile
     private var routeDefs: Map<String, CompiledRoute> = emptyMap()
 
-    /** Normalized token (route key or alias) → canonical route id, for [resolveRoute]. */
+    /** Normalized token (route key or display name) → canonical route id, for [resolveRoute]. */
     @Volatile
     private var routeLookup: Map<String, String> = emptyMap()
 
@@ -165,13 +182,13 @@ object RouteData {
     private var routeInfos: List<RouteInfo> = emptyList()
 
     /**
-     * Every dashboard route in routes.json file order — the "Routes" toggle roster for every class.
+     * Every dashboard route in route-file order — the "Routes" toggle roster for every class.
      * Same-named keys appear once, at the first member's position.
      */
     @JvmStatic
     fun routes(): List<RouteInfo> = routeInfos
 
-    /** The canonical route id for any route token (key, alias, or an older saved form), or `null`. */
+    /** The canonical route id for any route token (key, name, or an older saved form), or `null`. */
     @JvmStatic
     fun resolveRoute(token: String?): String? {
         val norm = RouteKey.normalize(token)
@@ -179,7 +196,7 @@ object RouteData {
     }
 
     /**
-     * Compiles `routes.json` — the full route roster, each route's phases AND its own elements. Called by
+     * Compiles the route roster (`routes/`, assembled by the loader), each route's phases AND its own elements. Called by
      * [JSONDataLoader] on init/reload, before [compile] (which overlays the elements). Every key defines a
      * route; there is no fixed list in code — but keys sharing a display name merge into ONE route (one
      * dashboard toggle labeled with the shared name, gating every member's elements; each member still
@@ -195,12 +212,12 @@ object RouteData {
             val id = rawKey.trim()
             val norm = RouteKey.normalize(id)
             if (norm.isEmpty()) {
-                LOGGER.warn("routes.json: blank route key skipped")
+                LOGGER.warn("routes: blank route key skipped")
                 continue
             }
             val clash = keyNorms[norm]
             if (clash != null) {
-                LOGGER.warn("routes.json: route '{}' collides with '{}'; skipped", id, clash)
+                LOGGER.warn("routes: route '{}' collides with '{}'; skipped", id, clash)
                 continue
             }
             keyNorms[norm] = id
@@ -222,32 +239,28 @@ object RouteData {
             if (group.members.size == 1) group.id = group.members.keys.first()
         }
 
-        // Pass 3: the token lookup. Names + member keys first (the roster), then aliases, so an alias can
-        // never steal a roster token; every token resolves to its group's canonical id.
+        // Pass 3: the token lookup — every display name and member key resolves to its group's canonical
+        // id, so element tags, presets, and countdown gates accept either form.
         val lookup = HashMap<String, String>()
-        fun register(token: String, id: String, what: String, of: String) {
+        fun register(token: String, id: String, what: String) {
             val norm = RouteKey.normalize(token)
             if (norm.isEmpty()) return
             val taken = lookup[norm]
             if (taken != null && taken != id) {
-                LOGGER.warn("routes.json: {} '{}' of '{}' collides with '{}'; ignored", what, token, of, taken)
+                LOGGER.warn("routes: {} '{}' of '{}' collides with '{}'; ignored", what, token, id, taken)
             } else {
                 lookup[norm] = id
             }
         }
         for (group in groups.values) {
-            register(group.displayName, group.id, "name", group.id)
-            for (key in group.members.keys) register(key, group.id, "route", group.id)
-        }
-        for (group in groups.values) {
-            for ((key, def) in group.members) {
-                for (alias in def.aliases) register(alias, group.id, "alias", key)
-            }
+            register(group.displayName, group.id, "name")
+            for (key in group.members.keys) register(key, group.id, "route")
         }
         routeLookup = lookup
 
         // Pass 4: compile each route — the union of its members' phases gates tagged class-file elements;
         // each member's own elements keep the member's phases (overlaid per part).
+        Countdowns.clearRouteCountdowns() // re-registered below from the fresh files
         val compiled = LinkedHashMap<String, CompiledRoute>()
         for (group in groups.values) {
             val allPhases = EnumSet.noneOf(DungeonPhase::class.java)
@@ -258,11 +271,14 @@ object RouteData {
                 for (name in def.bosses) {
                     val phase = DungeonPhase.fromBossName(name)
                     if (phase != DungeonPhase.NONE) memberPhases.add(phase)
-                    else LOGGER.warn("routes.json: unknown boss '{}' in route '{}'", name, key)
+                    else LOGGER.warn("routes: unknown boss '{}' in route '{}'", name, key)
                 }
                 allPhases.addAll(memberPhases)
                 // One member opting out (`"defaultOn": false`) keeps the whole shared toggle off.
                 defaultOn = defaultOn && def.defaultOn
+                // Route-declared countdowns register before this member's elements compile, so its own
+                // followsCountdown references resolve against them.
+                registerRouteCountdowns(group.id, group.displayName, memberPhases, def.elements)
                 // Whatever the elements were tagged with, a route's own elements carry the route itself.
                 stampRoute(def.elements, group.id)
                 var elements = compilePhase(def.elements, group.id)
@@ -271,7 +287,7 @@ object RouteData {
                     // `"guide"` sugars a phase-start callout: shown the moment a member phase begins.
                     val start = TimedCallout(startGuide, 0, JSONDataLoader.timedMessage(startGuide, startGuide), group.id)
                     elements = PhaseRoutes(elements.spots, elements.paths, listOf(start) + elements.callouts,
-                        elements.dbBlocks, elements.labels)
+                        elements.dbBlocks, elements.labels, elements.blockTriggers)
                 }
                 parts.add(RoutePart(memberPhases, elements))
             }
@@ -288,8 +304,35 @@ object RouteData {
         // ungated, see CountdownWidget).
         for (def in Countdowns.defs()) {
             if (def.route != null && resolveRoute(def.route) == null) {
-                LOGGER.warn("countdowns.json '{}': route '{}' is not in routes.json; widget left ungated", def.id, def.route)
+                LOGGER.warn("countdown '{}': route '{}' is not in the routes folder; widget left ungated", def.id, def.route)
             }
+        }
+    }
+
+    /**
+     * Registers each `"countdown": <seconds>` a member's elements declare as a widget dedicated to the
+     * route (see [Countdowns.addRouteCountdown]): a spot's countdown starts when the member's phase(s)
+     * open, a blockTrigger's when its watched block breaks.
+     */
+    private fun registerRouteCountdowns(id: String, displayName: String, phases: Set<DungeonPhase>,
+                                        elements: JSONData.PhaseData) {
+        for (spot in elements.spots) {
+            val seconds = spot.countdown ?: continue
+            val starts = phases.mapNotNull { phase -> CountdownStart.fromPhase(phase) }.toSet()
+            if (starts.isEmpty()) {
+                LOGGER.warn("route '{}': spot countdown needs the route to list bosses; ignored", id)
+                continue
+            }
+            Countdowns.addRouteCountdown(id, displayName, seconds, starts, emptyList())
+        }
+        for (trigger in elements.blockTriggers) {
+            val seconds = trigger.countdown ?: continue
+            val pos = trigger.pos
+            if (pos == null) {
+                LOGGER.warn("route '{}': blockTrigger countdown has no pos; ignored", id)
+                continue
+            }
+            Countdowns.addRouteCountdown(id, displayName, seconds, emptySet(), listOf(blockPos(pos)))
         }
     }
 
@@ -298,6 +341,7 @@ object RouteData {
         for (e in elements.paths) e.mechanic = id
         for (e in elements.dbBlocks) e.mechanic = id
         for (e in elements.labels) e.mechanic = id
+        for (e in elements.blockTriggers) e.mechanic = id
     }
 
     /** The dashboard label for a route key: the explicit `name`, or the key spaced out and title-cased. */
@@ -314,7 +358,7 @@ object RouteData {
     /**
      * Whether `route` (a canonical id from [Gated.route]) shows in `phase`. There is no per-class
      * assignment — any class may run any route (its dashboard toggle is the opt-in, checked separately) —
-     * so this only gates the phase. An id no longer in routes.json is ungoverned: always active.
+     * so this only gates the phase. An id no longer in the roster is ungoverned: always active.
      */
     @JvmStatic
     fun routeActive(route: String, phase: DungeonPhase): Boolean {
@@ -424,7 +468,7 @@ object RouteData {
             if (spots.isEmpty() && paths.isEmpty() && goldorLabels.isEmpty()) continue
             val existing = classRoutes.phases[DungeonPhase.BOSS_GOLDOR]
             classRoutes.phases[DungeonPhase.BOSS_GOLDOR] = if (existing == null) {
-                PhaseRoutes(spots, paths, emptyList(), emptyList(), goldorLabels)
+                PhaseRoutes(spots, paths, emptyList(), emptyList(), goldorLabels, emptyList())
             } else {
                 PhaseRoutes(
                     existing.spots + spots,
@@ -432,6 +476,7 @@ object RouteData {
                     existing.callouts,
                     existing.dbBlocks,
                     existing.labels + goldorLabels,
+                    existing.blockTriggers,
                 )
             }
         }
@@ -440,15 +485,15 @@ object RouteData {
     // --- compilation (once per load/reload) --------------------------------------------------------
 
     /**
-     * Replaces the compiled data from freshly loaded POJOs, then overlays each `routes.json` route's shared
-     * elements onto every class × phase it is assigned to. Called by [JSONDataLoader] on init/reload, AFTER
-     * [compileRoutes].
+     * Rebuilds every class's per-phase element sets: each playable class starts empty, then the Goldor
+     * assignments and every route's own elements are overlaid onto it. Called by [JSONDataLoader] on
+     * init/reload, AFTER [compileRoutes].
      */
     @JvmStatic
-    fun compile(loaded: Map<DungeonClass, JSONData.ClassData>) {
+    fun compile() {
         val compiled = EnumMap<DungeonClass, ClassRoutes>(DungeonClass::class.java)
-        for ((dungeonClass, classData) in loaded) {
-            compiled[dungeonClass] = compileClass(classData)
+        for (dungeonClass in DungeonClass.entries) {
+            if (dungeonClass.isKnown()) compiled[dungeonClass] = ClassRoutes(EnumMap(DungeonPhase::class.java))
         }
         overlayGoldor(compiled)
         overlayRouteElements(compiled)
@@ -466,12 +511,12 @@ object RouteData {
             for (part in route.parts) {
                 val el = part.elements
                 if (el.spots.isEmpty() && el.paths.isEmpty() && el.callouts.isEmpty() &&
-                    el.dbBlocks.isEmpty() && el.labels.isEmpty()) continue
+                    el.dbBlocks.isEmpty() && el.labels.isEmpty() && el.blockTriggers.isEmpty()) continue
                 for (classRoutes in compiled.values) {
                     for (phase in part.phases) {
                         val existing = classRoutes.phases[phase]
                         classRoutes.phases[phase] = if (existing == null) {
-                            PhaseRoutes(el.spots, el.paths, el.callouts, el.dbBlocks, el.labels)
+                            PhaseRoutes(el.spots, el.paths, el.callouts, el.dbBlocks, el.labels, el.blockTriggers)
                         } else {
                             PhaseRoutes(
                                 existing.spots + el.spots,
@@ -479,20 +524,13 @@ object RouteData {
                                 existing.callouts + el.callouts,
                                 existing.dbBlocks + el.dbBlocks,
                                 existing.labels + el.labels,
+                                existing.blockTriggers + el.blockTriggers,
                             )
                         }
                     }
                 }
             }
         }
-    }
-
-    private fun compileClass(data: JSONData.ClassData): ClassRoutes {
-        val phases = EnumMap<DungeonPhase, PhaseRoutes>(DungeonPhase::class.java)
-        for ((phase, phaseData) in data.phases) {
-            phases[phase] = compilePhase(phaseData)
-        }
-        return ClassRoutes(phases)
     }
 
     /**
@@ -507,6 +545,7 @@ object RouteData {
             phaseData.callouts.mapNotNull { compileCallout(it, calloutRoute) },
             phaseData.dbBlocks.mapNotNull(::compileDbBlocks),
             phaseData.labels.mapNotNull(::compileLabel),
+            phaseData.blockTriggers.mapNotNull(::compileBlockTrigger),
         )
 
     private fun compileSpot(spot: JSONData.SpotData): Spot? {
@@ -543,7 +582,20 @@ object RouteData {
 
     private fun compileCallout(callout: JSONData.CalloutData, route: String?): TimedCallout? {
         val key = callout.guide ?: return null // no guide key, nothing to show
-        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key), route)
+        val countdownName = callout.followsCountdown
+        var countdown: Countdowns.Def? = null
+        if (countdownName != null) {
+            // Countdowns compile earlier in the same reload, like db-block followsCountdown refs.
+            countdown = Countdowns.byId(countdownName)
+            if (countdown == null) {
+                LOGGER.warn(
+                    "callout '{}': followsCountdown '{}' names no declared countdown (use the route id); dropped",
+                    key, countdownName,
+                )
+                return null
+            }
+        }
+        return TimedCallout(key, callout.atSec, JSONDataLoader.timedMessage(key, key), route, countdown)
     }
 
     private fun compileDbBlocks(box: JSONData.BoxData): DbBlocks? {
@@ -573,11 +625,25 @@ object RouteData {
         val def = Countdowns.byId(name)
         if (def == null) {
             LOGGER.warn(
-                "db-block followsCountdown '{}' names no countdowns.json countdown (it's a countdown name " +
-                    "now, e.g. \"ee2\"); using the default color", name,
+                "db-block followsCountdown '{}' names no declared countdown (use the route id, e.g. " +
+                    "\"earlyEnter2\"); using the default color", name,
             )
         }
         return def
+    }
+
+    private fun compileBlockTrigger(data: JSONData.BlockTriggerData): BlockTrigger? {
+        val pos = data.pos
+        if (pos == null) {
+            LOGGER.warn("blockTrigger '{}' has no pos in F7 data; skipped", data.label)
+            return null
+        }
+        val trigger = JSONDataLoader.trigger(data.trigger)
+        if (trigger == null) {
+            LOGGER.warn("blockTrigger '{}' has no trigger in F7 data; skipped", data.label)
+            return null
+        }
+        return BlockTrigger(data.sectionOrder, routeOf(data), blockPos(pos), data.label, trigger)
     }
 
     private fun compileLabel(label: JSONData.LabelData): TextLabel? {
@@ -590,14 +656,14 @@ object RouteData {
     }
 
     /**
-     * Resolves an element's route tag to the canonical routes.json id. A tag naming no declared route warns
-     * and leaves the element ungated (always shown) — routes exist only by being declared in routes.json.
+     * Resolves an element's route tag to the canonical route id. A tag naming no declared route warns
+     * and leaves the element ungated (always shown) — routes exist only as files in the routes folder.
      */
     private fun routeOf(element: JSONData.Element): String? {
         val key = element.mechanic ?: return null
         val resolved = resolveRoute(key)
         if (resolved == null) {
-            LOGGER.warn("Route '{}' tagged in F7 data is not in routes.json (element left ungated)", key)
+            LOGGER.warn("Route '{}' tagged in F7 data is not in the routes folder (element left ungated)", key)
         }
         return resolved
     }

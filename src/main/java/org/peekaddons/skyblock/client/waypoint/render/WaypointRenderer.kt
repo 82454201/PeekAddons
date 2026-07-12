@@ -11,6 +11,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.peekaddons.skyblock.client.callout.Callouts
 import org.peekaddons.skyblock.client.chat.ChatDispatcher
+import org.peekaddons.skyblock.client.config.ClassConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.data.RouteData
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
@@ -51,12 +52,18 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** Guide keys of callouts already shown this phase, so each fires once. */
     private val firedCallouts = HashSet<String>()
 
+    /** Guide key → the countdown start generation it last fired for (countdown-anchored callouts). */
+    private val firedCountdownCallouts = HashMap<String, Int>()
+
     /**
      * Wall-clock millis each route was evoked — its Guide cue fired this phase. While recent, the route's
      * spots flash at boosted exposure; and until the player reaches one of its triggered spots (which
      * removes the entry, see [evaluateTriggers]), a tracer runs from the crosshair to each of them.
      */
     private val evokedRoutes = HashMap<String, Long>()
+
+    /** The armed block-watch triggers: seen non-air, firing on the flip to air (see [fireBlockTriggers]). */
+    private val armedBlockTriggers = HashSet<RouteData.BlockTrigger>()
 
     /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
     private var insideTriggerLabels = HashSet<String>()
@@ -96,7 +103,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (!dungeon.inSeventhFloorBoss()) {
             calloutPhase = null // left the fight — re-arm callouts on re-entry
             firedCallouts.clear()
+            firedCountdownCallouts.clear()
             evokedRoutes.clear()
+            armedBlockTriggers.clear()
             insideTriggerLabels.clear()
             goldorSections.reset()
             stormRunning = false
@@ -112,6 +121,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
         // Guidance (the "Guide" HUD widget) fires regardless of the per-boss visibility toggle.
         fireCallouts(phase, localClass, millisInPhase)
+        fireBlockTriggers(client, phase, localClass, classConfig)
 
         // Storm (Tank) is a guided state machine — delegate to StormSequence (it also pushes Storm titles).
         val waypoints: List<Waypoint>
@@ -249,12 +259,43 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         evaluateTriggers(client, triggerable)
     }
 
+    /**
+     * Fires each visible block-watch trigger when its block turns to air: the Guide message shows and any
+     * party-chat callout sends, exactly like walking into a triggered spot. Arming rules match the
+     * countdown block starts: a watch arms only when its block is SEEN as non-air (loaded chunk), fires on
+     * the flip to air, and re-arms when the block re-forms — so a pillar that respawns re-triggers. The
+     * section + route-toggle gates are checked at fire time, like any element.
+     */
+    private fun fireBlockTriggers(client: Minecraft, phase: DungeonPhase, localClass: DungeonClass,
+                                  classConfig: ClassConfig) {
+        val triggers = WaypointBuilder.blockTriggersFor(phase, localClass)
+        if (triggers.isEmpty()) return
+        val level = client.level ?: return
+        for (blockTrigger in triggers) {
+            if (!WaypointBuilder.elementVisible(blockTrigger, classConfig, goldorSections, phase)) continue
+            if (!level.hasChunkAt(blockTrigger.pos)) continue
+            if (!level.getBlockState(blockTrigger.pos).isAir) {
+                armedBlockTriggers.add(blockTrigger)
+            } else if (armedBlockTriggers.remove(blockTrigger)) {
+                GuideWidget.show(blockTrigger.trigger.message)
+                val callout = blockTrigger.trigger.callout
+                val label = blockTrigger.label
+                if (callout != null && label != null && PeekConfig.get().callouts.isEnabled(label)) {
+                    val text = PeekConfig.get().callouts.textOr(label, callout)!!
+                    if (devPreview) Callouts.echoLocally(text) else Callouts.send(text)
+                }
+            }
+        }
+    }
+
     /** Shows each phase callout once, on the "Guide" HUD widget, when its time arrives. */
     private fun fireCallouts(phase: DungeonPhase, localClass: DungeonClass, millisInPhase: Long) {
         if (phase != calloutPhase) {
             calloutPhase = phase
             firedCallouts.clear()
+            firedCountdownCallouts.clear()
             evokedRoutes.clear() // the evoked spots left with their phase
+            armedBlockTriggers.clear() // ...and so did the watched blocks
         }
         val elapsedSec = (millisInPhase / 1000L).toInt()
         val classConfig = PeekConfig.get().forClass(localClass)
@@ -263,12 +304,32 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             // latch so a route toggled on mid-phase still gets its cue.
             val route = callout.route
             if (route != null && !classConfig.routeEnabled(route)) continue
-            if (elapsedSec >= callout.atSec && firedCallouts.add(callout.key)) {
-                GuideWidget.show(callout.message)
-                // A route's cue also evokes it in-world: its spots flash and its crosshair tracer spawns.
-                if (route != null) evokedRoutes[route] = System.currentTimeMillis()
-            }
+            if (!calloutDue(callout, elapsedSec)) continue
+            GuideWidget.show(callout.message)
+            // A route's cue also evokes it in-world: its spots flash and its crosshair tracer spawns.
+            if (route != null) evokedRoutes[route] = System.currentTimeMillis()
         }
+    }
+
+    /**
+     * Whether the callout's moment has arrived and it hasn't fired yet. A phase-anchored callout fires at
+     * [TimedCallout.atSec] into the phase, once per phase (the [firedCallouts] latch). A countdown-anchored
+     * one (`followsCountdown`) fires atSec after its countdown's latest (re)start, once per start — the
+     * countdown's start generation is the latch, so a pillar that re-forms and breaks again re-cues.
+     */
+    private fun calloutDue(callout: RouteData.TimedCallout, phaseElapsedSec: Int): Boolean {
+        val countdown = callout.countdown
+            ?: return phaseElapsedSec >= callout.atSec && firedCallouts.add(callout.key)
+        if (countdown.startCount == 0) return false // never started
+        val elapsedTicks = when {
+            countdown.ticksLeft >= 0 -> countdown.totalTicks - countdown.ticksLeft
+            countdown.finished -> Int.MAX_VALUE // ran out — any atSec beyond its length is due
+            else -> return false // reset since its last run
+        }
+        if (elapsedTicks < callout.atSec * 20) return false
+        if (firedCountdownCallouts[callout.key] == countdown.startCount) return false
+        firedCountdownCallouts[callout.key] = countdown.startCount
+        return true
     }
 
     /** Draws each marker in the list (box + its decorations); no tracer chain. */
@@ -394,7 +455,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         val base = vibrant(marker.color)
         val color = if (flash) boostColor(base) else base
         val fillAlpha = if (flash) minOf(1.0f, FILL_ALPHA * FLASH_BOOST) else FILL_ALPHA
-        val strokeWidth = if (flash) STROKE_WIDTH * FLASH_BOOST else STROKE_WIDTH
+        val distance = eye.distanceTo(marker.center)
+        val strokeWidth = strokeWidthAt(distance) * (if (flash) FLASH_BOOST else 1.0f)
         val stroke = ARGB.opaque(color)
         val fill = ARGB.multiplyAlpha(color, fillAlpha)
 
@@ -417,11 +479,23 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
         val label = marker.label
         if (label != null) {
-            val distance = eye.distanceTo(marker.center).roundToInt()
-            val text = "$label  ${distance}m"
+            val text = "$label  ${distance.roundToInt()}m"
             val labelPos = marker.center.add(0.0, marker.box.ysize / 2.0 + 0.6, 0.0)
             Gizmos.billboardText(text, labelPos, TextGizmo.Style.forColorAndCentered(stroke)).setAlwaysOnTop()
         }
+    }
+
+    /**
+     * The outline width for a marker [distance] blocks away: [STROKE_WIDTH] up close, growing linearly
+     * from [OUTLINE_GROW_START] to [OUTLINE_GROW_MAX]× at [OUTLINE_GROW_END] blocks and capped there. The
+     * gizmo stroke is screen-space, so without this a far (tiny) box keeps only a hairline outline; the
+     * growth undoes that, and melts back to the plain width as the player approaches.
+     */
+    private fun strokeWidthAt(distance: Double): Float {
+        if (distance <= OUTLINE_GROW_START) return STROKE_WIDTH
+        val t = ((distance - OUTLINE_GROW_START) / (OUTLINE_GROW_END - OUTLINE_GROW_START))
+            .coerceAtMost(1.0).toFloat()
+        return STROKE_WIDTH * (1.0f + (OUTLINE_GROW_MAX - 1.0f) * t)
     }
 
     /**
@@ -522,6 +596,15 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
         /** Perceived-luminance floor every rendered color is lifted to (BT.709 weights), for dark rooms. */
         private const val VIBRANT_LUMINANCE = 0.6f
+
+        /** Distance (blocks) where marker outlines start growing; nearer markers keep [STROKE_WIDTH]. */
+        private const val OUTLINE_GROW_START = 12.0
+
+        /** Distance where the outline growth stops — [OUTLINE_GROW_MAX]× from here on out. */
+        private const val OUTLINE_GROW_END = 60.0
+
+        /** Far-outline multiplier reached at [OUTLINE_GROW_END]. */
+        private const val OUTLINE_GROW_MAX = 3.0f
 
         /** How far ahead of the eye the evocation tracer starts, so it reads as leaving the crosshair. */
         private const val CROSSHAIR_TRACER_LEAD = 0.75

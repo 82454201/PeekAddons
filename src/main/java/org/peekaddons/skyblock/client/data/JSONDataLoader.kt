@@ -13,7 +13,6 @@ import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
-import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.dashboard.Theme
@@ -22,8 +21,12 @@ import org.peekaddons.skyblock.client.util.Json
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Type
+import java.nio.file.FileSystem
+import java.nio.file.FileSystemAlreadyExistsException
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.util.EnumMap
 
@@ -35,33 +38,22 @@ private const val RESOURCE_BASE = "/assets/skyblock/data/"
 private const val SOURCE_BASE = "src/main/resources/assets/skyblock/data/"
 
 /**
- * Loads the F7 boss data from per-class JSON files: seeds missing files from the bundled defaults, parses
- * them into the [JSONData] POJOs (via the custom deserializers below), and hands them to [RouteData.compile]
- * to be converted into render-ready runtime types. Also owns the guide/partychat message files and their
- * lookups (trigger/timed messages as styled [Component]s).
- *
- * Each class's file lives in `config/peekaddons/<class>.json`, seeded on first run from the bundled default at
- * `assets/skyblock/data/<class>.json`. [reload] re-reads them live (wired to `/pa reload`).
+ * Loads the F7 boss data files: seeds missing ones from the bundled defaults, parses them into the
+ * [JSONData] POJOs (via the custom deserializers below), and hands them to [RouteData] to be converted
+ * into render-ready runtime types. Everything placeable lives in the `routes/` folder (one file per
+ * route) plus `goldor.json`; this also owns the guide/partychat message files and their lookups
+ * (trigger/timed messages as styled [Component]s). [reload] re-reads everything live (wired to
+ * `/pa reload`).
  */
 object JSONDataLoader {
 
     private val GSON: Gson = GsonBuilder()
-        .registerTypeAdapter(JSONData.ClassData::class.java, ClassDataDeserializer())
         .registerTypeAdapter(JSONData.PhaseData::class.java, PhaseDataDeserializer())
         .registerTypeAdapter(RoutesData.RouteDef::class.java, RouteDefDeserializer())
         .create()
 
     // Lazy so loading this class never touches the Fabric loader (headless dashboard preview).
     private val DIR: Path by lazy { EnvPaths.configDir().resolve("peekaddons") }
-
-    /** The per-class data files (filename = lowercased class name). */
-    private val FILES: Map<DungeonClass, String> = mapOf(
-        DungeonClass.ARCHER to "archer.json",
-        DungeonClass.BERSERKER to "berserker.json",
-        DungeonClass.HEALER to "healer.json",
-        DungeonClass.MAGE to "mage.json",
-        DungeonClass.TANK to "tank.json",
-    )
 
     private const val GUIDE_FILE = "guide.json"
     @Volatile private var guideData = GuideData()
@@ -71,21 +63,23 @@ object JSONDataLoader {
 
     private const val THEME_FILE = "theme.json"
 
-    private const val ROUTES_FILE = "routes.json"
+    /** The route roster folder: one file per route, the filename (minus `.json`) being the route key. */
+    private const val ROUTES_DIR = "routes"
+
+    /** The pre-folder single-file roster; still recognized and migrated into [ROUTES_DIR] once. */
+    private const val LEGACY_ROUTES_FILE = "routes.json"
 
     private const val NICKS_FILE = "nicks.json"
-
-    private const val COUNTDOWNS_FILE = "countdowns.json"
 
     private const val GOLDOR_FILE = "goldor.json"
 
     private var seededThisReload = 0
 
-    /** Seeds (first run) and loads every class file. Call once at startup. */
+    /** Seeds (first run) and loads every data file. Call once at startup. */
     @JvmStatic
     fun init() = reload()
 
-    /** Re-reads every class + guide + partychat file, auto-seeding any that's missing from its bundled default. */
+    /** Re-reads every data file, auto-seeding any that's missing from its bundled default. */
     @JvmStatic
     fun reload() {
         seededThisReload = 0
@@ -96,21 +90,14 @@ object JSONDataLoader {
         Nicks.compile(load(NICKS_FILE, NicksData::class.java) { NicksData() })
         // Dashboard skin: colors + layout metrics, applied onto the built-in defaults.
         Theme.apply(load(THEME_FILE, ThemeData::class.java) { ThemeData() })
-        // HUD countdown widgets — before the routes/classes below, whose db-blocks resolve countdown names.
-        Countdowns.compile(load(COUNTDOWNS_FILE, CountdownsData::class.java) { CountdownsData() })
-        // Route assignments: which classes run each route, and in which boss phases it shows.
-        RouteData.compileRoutes(load(ROUTES_FILE, RoutesData::class.java) { RoutesData() })
+        // The route roster: one file per route in config/peekaddons/routes/ (a legacy single routes.json
+        // is split into the folder once, preserving edits). Route-declared countdowns register during this
+        // compile, so the classes below resolve followsCountdown names against them.
+        RouteData.compileRoutes(loadRoutes())
         // Goldor terminal-phase objectives: terminals/devices/levers assigned to classes per section.
         RouteData.compileGoldor(load(GOLDOR_FILE, GoldorData::class.java) { GoldorData() })
-        val loaded = EnumMap<DungeonClass, JSONData.ClassData>(DungeonClass::class.java)
-        for ((cls, file) in FILES) {
-            loaded[cls] = load(file, JSONData.ClassData::class.java) { JSONData.ClassData() }
-        }
-        RouteData.compile(loaded)
-        LOGGER.info(
-            "Loaded F7 data ({} classes) + guide texts from {} ({} file(s) auto-seeded)",
-            loaded.size, DIR, seededThisReload,
-        )
+        RouteData.compile()
+        LOGGER.info("Loaded F7 data + guide texts from {} ({} file(s) auto-seeded)", DIR, seededThisReload)
     }
 
     /** How many config files were auto-seeded from defaults during the most recent [reload]. */
@@ -124,19 +111,158 @@ object JSONDataLoader {
      */
     @JvmStatic
     fun forceReseedAll(): Int {
-        val files = ArrayList(FILES.values)
-        files.add(GUIDE_FILE)
-        files.add(PARTYCHAT_FILE)
-        files.add(THEME_FILE)
-        files.add(ROUTES_FILE)
-        files.add(COUNTDOWNS_FILE)
-        files.add(GOLDOR_FILE)
+        val files = arrayListOf(GUIDE_FILE, PARTYCHAT_FILE, THEME_FILE, GOLDOR_FILE)
         var copied = 0
         for (fileName in files) {
             if (forceReseed(fileName)) copied++
         }
+        copied += forceReseedRoutes()
         reload()
         return copied
+    }
+
+    /**
+     * Loads the route roster from `config/peekaddons/routes/` — one file per route, the filename (minus
+     * `.json`) being the route key, read in filename order (which is the dashboard order). A missing folder
+     * is seeded from the bundled defaults; a legacy single `routes.json` is migrated into it first. A file
+     * that fails to parse skips only that route, never the whole roster.
+     */
+    private fun loadRoutes(): RoutesData {
+        val data = RoutesData()
+        try {
+            Files.createDirectories(DIR)
+            val dir = DIR.resolve(ROUTES_DIR)
+            migrateLegacyRoutes(dir)
+            if (!Files.isDirectory(dir)) seedRoutesDir(dir)
+            if (!Files.isDirectory(dir)) return data
+            for (file in listRouteFiles(dir)) {
+                val key = file.fileName.toString().removeSuffix(".json")
+                try {
+                    Files.newBufferedReader(file).use { reader ->
+                        val def = GSON.fromJson(reader, RoutesData.RouteDef::class.java)
+                        if (def != null) data[key] = def
+                    }
+                } catch (e: Exception) {
+                    LOGGER.warn("Failed to parse route file {}; that route is skipped", file.fileName, e)
+                }
+            }
+        } catch (e: Exception) {
+            LOGGER.warn("Failed to load the routes folder; no routes", e)
+        }
+        return data
+    }
+
+    /**
+     * Splits a pre-folder `config/peekaddons/routes.json` into `routes/` — one file per route, the user's
+     * edits preserved verbatim — then keeps the original as `routes.json.old`. Runs once: skipped as soon
+     * as the folder exists.
+     */
+    private fun migrateLegacyRoutes(dir: Path) {
+        val legacy = DIR.resolve(LEGACY_ROUTES_FILE)
+        if (Files.isDirectory(dir) || !Files.exists(legacy)) return
+        try {
+            val root = Files.newBufferedReader(legacy).use { reader -> JsonParser.parseReader(reader) }
+            if (root !is JsonObject) return
+            Files.createDirectories(dir)
+            var count = 0
+            for ((rawKey, value) in root.entrySet()) {
+                val key = rawKey.trim()
+                if (key.isEmpty() || key.contains('/') || key.contains('\\')) {
+                    LOGGER.warn("routes.json migration: route key '{}' is not a valid file name; skipped", rawKey)
+                    continue
+                }
+                Files.newBufferedWriter(dir.resolve("$key.json")).use { writer -> Json.PRETTY.toJson(value, writer) }
+                count++
+            }
+            Files.move(legacy, DIR.resolve("$LEGACY_ROUTES_FILE.old"), StandardCopyOption.REPLACE_EXISTING)
+            LOGGER.info("Migrated {} route(s) from routes.json into routes/ (original kept as routes.json.old)", count)
+        } catch (e: Exception) {
+            LOGGER.warn("Failed to migrate routes.json into the routes folder", e)
+        }
+    }
+
+    /** Seeds the whole routes folder from the bundled defaults (copy-if-missing, like [seed]). */
+    private fun seedRoutesDir(dest: Path) {
+        try {
+            Files.createDirectories(dest)
+            withBundledRoutesResource { bundled ->
+                var copied = 0
+                for (file in listRouteFiles(bundled)) {
+                    val target = dest.resolve(file.fileName.toString())
+                    if (!Files.exists(target)) {
+                        Files.copy(file, target)
+                        copied++
+                    }
+                }
+                seededThisReload += copied
+                LOGGER.info("Auto-seeded {} route file(s) into routes/ from the bundled defaults", copied)
+            }
+        } catch (e: Exception) {
+            LOGGER.warn("Failed to seed the routes folder from the bundled defaults", e)
+        }
+    }
+
+    /** fullreload for the routes folder: overwrites every bundled route file; extra user files stay. */
+    private fun forceReseedRoutes(): Int {
+        var copied = 0
+        try {
+            val dest = DIR.resolve(ROUTES_DIR)
+            Files.createDirectories(dest)
+            val sourceTree = FabricLoader.getInstance().gameDir.resolve("../$SOURCE_BASE$ROUTES_DIR").normalize()
+            if (Files.isDirectory(sourceTree)) {
+                for (file in listRouteFiles(sourceTree)) {
+                    Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+                    copied++
+                }
+                LOGGER.info("fullreload: overwrote {} route file(s) from source tree {}", copied, sourceTree)
+            } else {
+                withBundledRoutesResource { bundled ->
+                    for (file in listRouteFiles(bundled)) {
+                        Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+                        copied++
+                    }
+                    LOGGER.info("fullreload: overwrote {} route file(s) from the bundled resources", copied)
+                }
+            }
+        } catch (e: Exception) {
+            LOGGER.warn("fullreload: failed to overwrite the routes folder", e)
+        }
+        return copied
+    }
+
+    /** The `.json` files of a routes folder, in filename order (= route order everywhere). */
+    private fun listRouteFiles(dir: Path): List<Path> =
+        Files.list(dir).use { stream ->
+            stream.filter { it.fileName.toString().endsWith(".json") }.sorted().toList()
+        }
+
+    /**
+     * Invokes [action] with the bundled `routes/` defaults folder from the classpath. In a dev run that is
+     * a plain directory; in a real install it lives inside the mod jar, so the jar filesystem is opened
+     * (and closed again only if this call created it — never a shared one).
+     */
+    private fun withBundledRoutesResource(action: (Path) -> Unit) {
+        val url = JSONDataLoader::class.java.getResource(RESOURCE_BASE + ROUTES_DIR)
+        if (url == null) {
+            LOGGER.warn("No bundled default resources for the routes folder")
+            return
+        }
+        val uri = url.toURI()
+        if ("jar" == uri.scheme) {
+            var created: FileSystem? = null
+            val fs = try {
+                FileSystems.newFileSystem(uri, emptyMap<String, Any>()).also { created = it }
+            } catch (e: FileSystemAlreadyExistsException) {
+                FileSystems.getFileSystem(uri)
+            }
+            try {
+                action(fs.getPath(RESOURCE_BASE + ROUTES_DIR))
+            } finally {
+                created?.close()
+            }
+        } else {
+            action(Paths.get(uri))
+        }
     }
 
     private fun forceReseed(fileName: String): Boolean {
@@ -331,67 +457,7 @@ object JSONDataLoader {
     }
 
     /**
-     * Deserializes a class file's `phases`, allowing one key to list several comma-separated boss phases
-     * (e.g. `"BOSS_MAXOR,BOSS_STORM"`) that share a single [JSONData.PhaseData]. Combined keys are applied
-     * first as a shared base; a dedicated single-phase key then wins per field ("specific-key-wins").
-     */
-    private class ClassDataDeserializer : JsonDeserializer<JSONData.ClassData> {
-        override fun deserialize(json: JsonElement, type: Type, context: JsonDeserializationContext): JSONData.ClassData {
-            val data = JSONData.ClassData()
-            if (!json.isJsonObject) return data
-            val phasesElement = json.asJsonObject.get("phases")
-            if (phasesElement == null || !phasesElement.isJsonObject) return data
-            val phases = phasesElement.asJsonObject
-            val fromCombined = HashSet<DungeonPhase>()
-
-            // Pass 1: combined (comma-listed) keys — the shared base for each listed phase, deserialized
-            // fresh per phase so no PhaseData instance is aliased across phases.
-            for ((key, value) in phases.entrySet()) {
-                if (!key.contains(",")) continue
-                for (part in key.split(",")) {
-                    val phase = phaseOf(part, key) ?: continue
-                    data.phases[phase] = context.deserialize(value, JSONData.PhaseData::class.java)
-                    fromCombined.add(phase)
-                }
-            }
-
-            // Pass 2: single keys — specific wins, merged field-by-field onto any combined base.
-            for ((key, value) in phases.entrySet()) {
-                if (key.contains(",")) continue
-                val phase = phaseOf(key, key) ?: continue
-                val specific = context.deserialize<JSONData.PhaseData>(value, JSONData.PhaseData::class.java)
-                data.phases[phase] = if (fromCombined.contains(phase)) {
-                    merge(data.phases[phase]!!, specific, value.asJsonObject)
-                } else {
-                    specific
-                }
-            }
-            return data
-        }
-
-        private fun phaseOf(part: String, key: String): DungeonPhase? {
-            val phase = DungeonPhase.fromBossName(part.trim())
-            if (phase == DungeonPhase.NONE) {
-                LOGGER.warn("Unknown phase '{}' in F7 data key '{}'", part.trim(), key)
-                return null
-            }
-            return phase
-        }
-
-        /** Starts from the combined `base` and overrides only the fields the single key's JSON sets. */
-        private fun merge(base: JSONData.PhaseData, specific: JSONData.PhaseData, json: JsonObject): JSONData.PhaseData {
-            val result = JSONData.PhaseData()
-            result.spots = if (json.has("spots")) specific.spots else base.spots
-            result.paths = if (json.has("paths")) specific.paths else base.paths
-            result.callouts = if (json.has("callouts")) specific.callouts else base.callouts
-            result.dbBlocks = if (json.has("dbBlocks")) specific.dbBlocks else base.dbBlocks
-            result.labels = if (json.has("labels")) specific.labels else base.labels
-            return result
-        }
-    }
-
-    /**
-     * Deserializes a `routes.json` route: the `bosses`/`name`/`aliases`/`defaultOn`/`guide` metadata, plus
+     * Deserializes one route file (`routes/<key>.json`): the `bosses`/`name`/`defaultOn`/`guide` metadata, plus
      * the route's own placed elements read from the same object by the [PhaseDataDeserializer] (which
      * ignores the metadata keys).
      */
@@ -403,7 +469,6 @@ object JSONDataLoader {
             def.bosses = context.deserialize(obj.get("bosses"), STRINGS) ?: emptyList()
             def.name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString
             def.guide = obj.get("guide")?.takeIf { it.isJsonPrimitive }?.asString
-            def.aliases = context.deserialize(obj.get("aliases"), STRINGS) ?: emptyList()
             def.defaultOn = obj.get("defaultOn")?.asBoolean ?: true
             def.elements = context.deserialize(json, JSONData.PhaseData::class.java)
             return def
@@ -430,6 +495,9 @@ object JSONDataLoader {
             val paths = mutable(context.deserialize<List<JSONData.PathData>>(obj.get("paths"), PATHS))
             val dbBlocks = mutable(context.deserialize<List<JSONData.BoxData>>(obj.get("dbBlocks"), BOXES))
             val labels = mutable(context.deserialize<List<JSONData.LabelData>>(obj.get("labels"), LABELS))
+            val blockTriggers = mutable(
+                context.deserialize<List<JSONData.BlockTriggerData>>(obj.get("blockTriggers"), BLOCK_TRIGGERS),
+            )
             data.callouts = context.deserialize<List<JSONData.CalloutData>>(obj.get("callouts"), CALLOUTS) ?: emptyList()
 
             // Nested Goldor sections: a map keyed by section order ("0" = always). A section may also hold a
@@ -438,10 +506,11 @@ object JSONDataLoader {
                 for ((key, value) in obj.getAsJsonObject("sections").entrySet()) {
                     val order = parseOrder(key) ?: continue
                     val section = value.asJsonObject
-                    collect(context, section, order, null, spots, paths, dbBlocks, labels)
+                    collect(context, section, order, null, spots, paths, dbBlocks, labels, blockTriggers)
                     if (section.has("mechanics") && section.get("mechanics").isJsonObject) {
                         for ((mechKey, mechVal) in section.getAsJsonObject("mechanics").entrySet()) {
-                            collect(context, mechVal.asJsonObject, order, mechKey, spots, paths, dbBlocks, labels)
+                            collect(context, mechVal.asJsonObject, order, mechKey, spots, paths, dbBlocks, labels,
+                                blockTriggers)
                         }
                     }
                 }
@@ -450,6 +519,7 @@ object JSONDataLoader {
             data.paths = paths
             data.dbBlocks = dbBlocks
             data.labels = labels
+            data.blockTriggers = blockTriggers
             return data
         }
 
@@ -458,11 +528,13 @@ object JSONDataLoader {
             context: JsonDeserializationContext, src: JsonObject, order: Int, mechanic: String?,
             spots: MutableList<JSONData.SpotData>, paths: MutableList<JSONData.PathData>,
             dbBlocks: MutableList<JSONData.BoxData>, labels: MutableList<JSONData.LabelData>,
+            blockTriggers: MutableList<JSONData.BlockTriggerData>,
         ) {
             stampSection(context.deserialize(src.get("spots"), SPOTS), order, mechanic, spots)
             stampSection(context.deserialize(src.get("paths"), PATHS), order, mechanic, paths)
             stampSection(context.deserialize(src.get("dbBlocks"), BOXES), order, mechanic, dbBlocks)
             stampSection(context.deserialize(src.get("labels"), LABELS), order, mechanic, labels)
+            stampSection(context.deserialize(src.get("blockTriggers"), BLOCK_TRIGGERS), order, mechanic, blockTriggers)
         }
 
         private fun parseOrder(key: String): Int? = try {
@@ -489,6 +561,7 @@ object JSONDataLoader {
             private val BOXES: Type = object : TypeToken<List<JSONData.BoxData>>() {}.type
             private val LABELS: Type = object : TypeToken<List<JSONData.LabelData>>() {}.type
             private val CALLOUTS: Type = object : TypeToken<List<JSONData.CalloutData>>() {}.type
+            private val BLOCK_TRIGGERS: Type = object : TypeToken<List<JSONData.BlockTriggerData>>() {}.type
         }
     }
 }

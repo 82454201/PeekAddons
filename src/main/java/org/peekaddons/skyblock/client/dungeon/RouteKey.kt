@@ -3,9 +3,9 @@ package org.peekaddons.skyblock.client.dungeon
 import java.util.Locale
 
 /**
- * Routes are identified by free-form string keys defined in `routes.json` — there is no fixed enum. This
+ * Routes are identified by free-form string keys defined in `route-roster` — there is no fixed enum. This
  * holds the one canonical comparison form every route token is matched through, so the many places a route
- * name can come from (routes.json keys and aliases, element `mechanic` tags, class-config toggle lists,
+ * name can come from (route-roster keys and names, element `mechanic` tags, class-config toggle lists,
  * presets, countdown gates — including forms older builds persisted, like `EARLY_ENTER_2`) all agree:
  * letters and digits only, lowercased. `"earlyEnter2"`, `"EARLY_ENTER_2"`, and `"early enter 2"` are the
  * same route.

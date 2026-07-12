@@ -1,0 +1,30 @@
+{
+  "name": "PY",
+  "bosses": ["STORM"],
+  "defaultOn": false,
+  "callouts": [
+    {
+      "guide": "pyBugattiInit",
+      "atSec": 3
+    },
+    {
+      "guide": "pyBugattiStart",
+      "atSec": 9
+    },
+    {
+      "guide": "pyLowerPillar",
+      "followsCountdown": "py",
+      "atSec": 5
+    }
+  ],
+  "blockTriggers": [
+    {
+      "label": "PurplePillar",
+      "pos": [100, 188, 68],
+      "countdown": 5,
+      "trigger": {
+        "guide": "pyBugattiReady"
+      }
+    }
+  ]
+}

@@ -1,20 +1,13 @@
 package org.peekaddons.skyblock.client.data
 
 import com.google.gson.JsonArray
-import org.peekaddons.skyblock.client.dungeon.DungeonPhase
-import java.util.EnumMap
 
 /**
- * The raw F7 boss data schema: plain GSON POJOs mirroring the per-class JSON files (one per dungeon class;
- * see the bundled defaults under `assets/skyblock/data/`). Loaded by [JSONDataLoader] and immediately
- * compiled by [RouteData] into the runtime types the builders query — nothing reads these POJOs per tick.
+ * The raw F7 boss data schema: plain GSON POJOs mirroring the route files (`assets/skyblock/data/routes/`
+ * bundles the defaults). Loaded by [JSONDataLoader] and immediately compiled by [RouteData] into the
+ * runtime types the builders query — nothing reads these POJOs per tick.
  */
 object JSONData {
-
-    /** One class's whole file: its data per boss phase. */
-    class ClassData {
-        @JvmField var phases: MutableMap<DungeonPhase, PhaseData> = EnumMap(DungeonPhase::class.java)
-    }
 
     /**
      * One phase's data for a class. Elements can be listed several ways in the JSON, all flattened by
@@ -30,6 +23,7 @@ object JSONData {
         @JvmField var callouts: List<CalloutData> = emptyList()
         @JvmField var dbBlocks: List<BoxData> = emptyList()
         @JvmField var labels: List<LabelData> = emptyList()
+        @JvmField var blockTriggers: List<BlockTriggerData> = emptyList()
     }
 
     /**
@@ -53,6 +47,13 @@ object JSONData {
         @JvmField var icon: String? = null
         @JvmField var trigger: TriggerData? = null
         @JvmField var tracer: Boolean = true
+
+        /**
+         * Route spots only: seconds of a countdown widget dedicated to the route, starting when the
+         * route's phase begins. Compiled into a [org.peekaddons.skyblock.client.dungeon.Countdowns.Def]
+         * whose id is the route id (usable in `followsCountdown`).
+         */
+        @JvmField var countdown: Double? = null
     }
 
     /** A standalone animated chevron ribbon through `points` (2+ block positions), a peer of [SpotData].
@@ -85,7 +86,7 @@ object JSONData {
     class BoxData : Element() {
         @JvmField var from: IntArray? = null
         @JvmField var to: IntArray? = null
-        // Names a countdowns.json countdown: drawn red while it runs, green once it has ended.
+        // Names a route-declared countdown (the route id): red while it runs, green once it has ended.
         @JvmField var followsCountdown: String? = null
     }
 
@@ -95,9 +96,31 @@ object JSONData {
         @JvmField var pos: IntArray? = null
     }
 
-    /** A timed callout: shows `guide.json` `timedMessages[guide]` `atSec` into the phase. */
+    /**
+     * A timed callout: shows `guide.json` `timedMessages[guide]` `atSec` into the phase — or, with
+     * `followsCountdown` naming a route-declared countdown, `atSec` after that countdown's latest
+     * (re)start, re-firing every time the countdown restarts.
+     */
     class CalloutData {
         @JvmField var guide: String? = null
         @JvmField var atSec: Int = 0
+        @JvmField var followsCountdown: String? = null
+    }
+
+    /**
+     * A watched block: when the block at `pos` turns to air, [trigger] fires — the Guide message shows and
+     * any `partyChat` callout sends, exactly like walking into a triggered spot. `label` names it in the
+     * dashboard Callouts tab (required for the party-chat text to be toggleable/editable there).
+     */
+    class BlockTriggerData : Element() {
+        @JvmField var pos: IntArray? = null
+        @JvmField var label: String? = null
+        @JvmField var trigger: TriggerData? = null
+
+        /**
+         * Route block-triggers only: seconds of a countdown widget dedicated to the route, starting when
+         * the watched block breaks. Compiled like [SpotData.countdown], id = the route id.
+         */
+        @JvmField var countdown: Double? = null
     }
 }
