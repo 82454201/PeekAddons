@@ -147,8 +147,10 @@ is written in (see also the route-level `"guide"` shorthand there).
 A **watched block**: when the block at `pos` turns to air, its `trigger` fires — the Guide message
 shows and any `partyChat` callout sends, exactly like walking into a triggered spot. A watch arms
 only once its block has been **seen** as non-air (its chunk must be loaded, so approaching the
-arena can't false-fire) and re-arms when the block re-forms — a pillar that respawns re-triggers.
-It is gated by the route's dashboard toggle like any route element, and may sit in `sections`.
+arena can't false-fire), and it fires **once per phase entry** — a block that re-forms and breaks
+again does not re-trigger. (A `countdown` declared on the same element is independent and DOES
+restart per break.) It is gated by the route's dashboard toggle like any route element, and may sit
+in `sections`.
 
 | Field | Type | Meaning |
 |---|---|---|

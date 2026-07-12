@@ -109,8 +109,9 @@ object JSONData {
 
     /**
      * A watched block: when the block at `pos` turns to air, [trigger] fires — the Guide message shows and
-     * any `partyChat` callout sends, exactly like walking into a triggered spot. `label` names it in the
-     * dashboard Callouts tab (required for the party-chat text to be toggleable/editable there).
+     * any `partyChat` callout sends, exactly like walking into a triggered spot. One-time: it fires once
+     * per phase entry, even if the block re-forms and breaks again. `label` names it in the dashboard
+     * Callouts tab (required for the party-chat text to be toggleable/editable there).
      */
     class BlockTriggerData : Element() {
         @JvmField var pos: IntArray? = null

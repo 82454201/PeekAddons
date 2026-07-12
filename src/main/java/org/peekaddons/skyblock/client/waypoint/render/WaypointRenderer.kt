@@ -65,6 +65,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** The armed block-watch triggers: seen non-air, firing on the flip to air (see [fireBlockTriggers]). */
     private val armedBlockTriggers = HashSet<RouteData.BlockTrigger>()
 
+    /** Block triggers that already fired this phase — one-time: a re-formed block does NOT re-trigger. */
+    private val firedBlockTriggers = HashSet<RouteData.BlockTrigger>()
+
     /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
     private var insideTriggerLabels = HashSet<String>()
 
@@ -106,6 +109,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             firedCountdownCallouts.clear()
             evokedRoutes.clear()
             armedBlockTriggers.clear()
+            firedBlockTriggers.clear()
             insideTriggerLabels.clear()
             goldorSections.reset()
             stormRunning = false
@@ -261,10 +265,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
     /**
      * Fires each visible block-watch trigger when its block turns to air: the Guide message shows and any
-     * party-chat callout sends, exactly like walking into a triggered spot. Arming rules match the
-     * countdown block starts: a watch arms only when its block is SEEN as non-air (loaded chunk), fires on
-     * the flip to air, and re-arms when the block re-forms — so a pillar that respawns re-triggers. The
-     * section + route-toggle gates are checked at fire time, like any element.
+     * party-chat callout sends, exactly like walking into a triggered spot. A watch arms only when its
+     * block is SEEN as non-air (loaded chunk) and fires on the flip to air — **once per phase entry**: a
+     * block that re-forms and breaks again does not re-trigger (the latch clears with the phase, or on
+     * leaving the fight). The section + route-toggle gates are checked at fire time, like any element.
      */
     private fun fireBlockTriggers(client: Minecraft, phase: DungeonPhase, localClass: DungeonClass,
                                   classConfig: ClassConfig) {
@@ -272,11 +276,13 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (triggers.isEmpty()) return
         val level = client.level ?: return
         for (blockTrigger in triggers) {
+            if (blockTrigger in firedBlockTriggers) continue // one-time: spent for this phase
             if (!WaypointBuilder.elementVisible(blockTrigger, classConfig, goldorSections, phase)) continue
             if (!level.hasChunkAt(blockTrigger.pos)) continue
             if (!level.getBlockState(blockTrigger.pos).isAir) {
                 armedBlockTriggers.add(blockTrigger)
             } else if (armedBlockTriggers.remove(blockTrigger)) {
+                firedBlockTriggers.add(blockTrigger)
                 GuideWidget.show(blockTrigger.trigger.message)
                 val callout = blockTrigger.trigger.callout
                 val label = blockTrigger.label
@@ -296,6 +302,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             firedCountdownCallouts.clear()
             evokedRoutes.clear() // the evoked spots left with their phase
             armedBlockTriggers.clear() // ...and so did the watched blocks
+            firedBlockTriggers.clear()
         }
         val elapsedSec = (millisInPhase / 1000L).toInt()
         val classConfig = PeekConfig.get().forClass(localClass)

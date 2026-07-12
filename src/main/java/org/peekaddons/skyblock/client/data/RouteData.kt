@@ -116,8 +116,9 @@ object RouteData {
 
     /**
      * A compiled block-watch trigger: when the block at [pos] turns to air, [trigger] fires like a spot's
-     * containment trigger (Guide message + optional party-chat callout). [label] names it in the dashboard
-     * Callouts tab. Watched per tick by the renderer with the same arming rules as countdown block starts.
+     * containment trigger (Guide message + optional party-chat callout) — ONCE per phase entry; a block
+     * that re-forms does not re-trigger. [label] names it in the dashboard Callouts tab. Watched per tick
+     * by the renderer.
      */
     class BlockTrigger internal constructor(
         sectionOrder: Int, route: String?,
