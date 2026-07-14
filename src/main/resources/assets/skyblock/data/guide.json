@@ -38,6 +38,9 @@
       { "text": "NOW!", "color": "RED", "bold": true }
     ],
     "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
+    "crushStorm3": [ { "text": "start crushing storm in: 3" } ],
+    "crushStorm2": [ { "text": "start crushing storm in: 2" } ],
+    "crushStorm1": [ { "text": "start crushing storm in: 1" } ],
     "getLeftCrystal": [ { "text": "Get left crystal" } ],
     "placeLeftPodium": [ { "text": "Place left podium" } ],
     "getRightCrystal": [ { "text": "Get right crystal" } ],

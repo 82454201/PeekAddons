@@ -10,10 +10,12 @@ import org.peekaddons.skyblock.client.waypoint.marker.Waypoint
 /**
  * The Storm-phase guided sequence (Tank) — a small state machine the generic phase routing can't express. It
  * mirrors Odin's per-phase timer (Storm-spawn → `millisInPhase`) and adds two presence timers (stay on the
- * pad), an on-screen countdown to the 32s "crush" mark, and title cues.
+ * pad) and an on-screen countdown to the 32s "crush" mark.
  *
- * Timeline: CHARGE_PAD (stand on the 5×5 pad 7s) → COUNTDOWN (action-bar countdown to the 32s mark, title
- * cues in the last 3s) → CRUSH_PAD (pad reappears at 32s, stand 2s) → STAIRS ("Move to stairs!").
+ * Timeline: CHARGE_PAD (stand on the 5×5 pad 7s) → COUNTDOWN (action-bar countdown to the 32s mark) →
+ * CRUSH_PAD (pad reappears at 32s, stand 2s) → STAIRS ("Move to stairs!"). The "start crushing storm
+ * in: 3/2/1" Guide cues are NOT here: they are `stormTank.json` route callouts (guide.json texts,
+ * `atSec` relative to the phase), so their timing is editable without a rebuild.
  */
 @JvmSuppressWildcards
 class StormSequence {
@@ -24,7 +26,6 @@ class StormSequence {
     private var chargeMs = 0L
     private var crushHoldMs = 0L
     private var lastUpdateMs = 0L
-    private var lastWarnShown = -1
 
     /** Call when (re)entering the Storm phase. */
     fun reset() {
@@ -32,7 +33,6 @@ class StormSequence {
         chargeMs = 0
         crushHoldMs = 0
         lastUpdateMs = System.currentTimeMillis()
-        lastWarnShown = -1
     }
 
     /**
@@ -62,10 +62,6 @@ class StormSequence {
             Stage.COUNTDOWN -> {
                 val left = maxOf(0, CRUSH_MARK_SEC - phaseSec)
                 client.gui.setOverlayMessage(Component.literal("Crush Storm in ${left}s"), false)
-                if (left <= WARN_SEC && left != lastWarnShown) {
-                    lastWarnShown = left
-                    GuideWidget.show("start crushing storm in: $left")
-                }
                 if (phaseSec >= CRUSH_MARK_SEC) {
                     stage = Stage.CRUSH_PAD
                     crushHoldMs = 0
@@ -103,7 +99,6 @@ class StormSequence {
         private const val CHARGE_MS = 7_000L // stay on the pad to start
         private const val CRUSH_HOLD_MS = 2_000L // stay on the pad after the 32s mark
         private const val CRUSH_MARK_SEC = 32 // the phase-time "crush" mark
-        private const val WARN_SEC = 3 // "start crushing storm in:" window
         private const val DELTA_CLAMP_MS = 250L // ignore big gaps (pause/lag) in presence timing
 
         /** The Storm sequence's fixed spots, all at once, for the `/pa dev` singleplayer preview. */

@@ -49,11 +49,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** The phase a callout was last armed for; a change re-arms (clears [firedCallouts]). */
     private var calloutPhase: DungeonPhase? = null
 
-    /** Guide keys of callouts already shown this phase, so each fires once. */
+    /** Guide keys of callouts already shown this phase, so each fires once (whatever its anchor). */
     private val firedCallouts = HashSet<String>()
-
-    /** Guide key → the countdown start generation it last fired for (countdown-anchored callouts). */
-    private val firedCountdownCallouts = HashMap<String, Int>()
 
     /**
      * Wall-clock millis each route was evoked — its Guide cue fired this phase. While recent, the route's
@@ -68,11 +65,8 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     /** Block triggers that already fired this phase — one-time: a re-formed block does NOT re-trigger. */
     private val firedBlockTriggers = HashSet<RouteData.BlockTrigger>()
 
-    /** Labels of triggered waypoints the player is currently within range of, so each fires once per entry. */
-    private var insideTriggerLabels = HashSet<String>()
-
-    /** Scratch set swapped with [insideTriggerLabels] each evaluation, so no per-tick allocation. */
-    private var insideScratch = HashSet<String>()
+    /** Labels of triggered waypoints that already fired this phase — re-entering the box does not re-cue. */
+    private val firedTriggerLabels = HashSet<String>()
 
     /** Tracks which Goldor section doors are open, gating sectioned waypoints/labels/db-blocks. */
     private val goldorSections = GoldorSections()
@@ -106,11 +100,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (!dungeon.inSeventhFloorBoss()) {
             calloutPhase = null // left the fight — re-arm callouts on re-entry
             firedCallouts.clear()
-            firedCountdownCallouts.clear()
             evokedRoutes.clear()
             armedBlockTriggers.clear()
             firedBlockTriggers.clear()
-            insideTriggerLabels.clear()
+            firedTriggerLabels.clear()
             goldorSections.reset()
             stormRunning = false
             return
@@ -196,13 +189,12 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     }
 
     /**
-     * Shows each triggered waypoint's message once when the player enters its box, re-arming on exit (or when
-     * the waypoint goes away). Waypoints without a trigger are ignored.
+     * Shows each triggered waypoint's message the first time the player enters its box — once per phase,
+     * like every Guide cue: leaving and re-entering does not re-fire (the latch clears with the phase, or
+     * on leaving the fight). Waypoints without a trigger are ignored.
      */
     private fun evaluateTriggers(client: Minecraft, triggerable: List<Waypoint>) {
         val playerBox = client.player!!.boundingBox
-        val stillInside = insideScratch
-        stillInside.clear()
         for (waypoint in triggerable) {
             val trigger = waypoint.trigger ?: continue
             if (!waypoint.box.intersects(playerBox)) continue
@@ -210,9 +202,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             // the trigger itself fired on an earlier entry.
             waypoint.route?.let { evokedRoutes.remove(it) }
             val label = waypoint.label ?: continue
-            // add() dedupes a label shared by two entries so it fires once.
-            if (stillInside.add(label) && !insideTriggerLabels.contains(label)) {
-                GuideWidget.show(trigger.message) // newly entered the box
+            // add() latches the label for the phase (and dedupes one shared by two entries).
+            if (firedTriggerLabels.add(label)) {
+                GuideWidget.show(trigger.message) // first entry this phase
                 // Auto party-chat callout, if the spot carries one and it's enabled. The /pa dev preview
                 // has no party to talk to, so it echoes the would-be /pc locally instead of sending.
                 val callout = trigger.callout
@@ -223,8 +215,6 @@ class WaypointRenderer(private val dungeon: DungeonState) {
                 }
             }
         }
-        insideScratch = insideTriggerLabels
-        insideTriggerLabels = stillInside
     }
 
     /**
@@ -299,10 +289,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         if (phase != calloutPhase) {
             calloutPhase = phase
             firedCallouts.clear()
-            firedCountdownCallouts.clear()
             evokedRoutes.clear() // the evoked spots left with their phase
             armedBlockTriggers.clear() // ...and so did the watched blocks
             firedBlockTriggers.clear()
+            firedTriggerLabels.clear()
         }
         val elapsedSec = (millisInPhase / 1000L).toInt()
         val classConfig = PeekConfig.get().forClass(localClass)
@@ -319,21 +309,19 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     }
 
     /**
-     * Whether the callout's moment has arrived and it hasn't fired yet. A phase-anchored callout fires at
-     * [TimedCallout.atSec] into the phase, once per phase (the [firedCallouts] latch). A countdown-anchored
-     * one (`followsCountdown`) fires atSec after its countdown's latest (re)start; a timer-anchored one
-     * (`afterTimer`) fires atSec after its tick timer RUNS OUT — i.e. after the ability lands. Both fire
-     * once per start of what they follow — the start generation is the latch, so a pillar that re-forms
-     * (or a re-shouted ability) re-cues.
+     * Whether the callout's moment has arrived and it hasn't fired yet. Every callout fires ONCE per phase
+     * (the shared [firedCallouts] latch, cleared on phase change or on leaving the fight, so a wipe
+     * re-arms). The anchor only decides WHEN the moment is: a phase-anchored callout is due at
+     * [TimedCallout.atSec] into the phase; a countdown-anchored one (`followsCountdown`) atSec after its
+     * countdown's latest (re)start; a timer-anchored one (`afterTimer`) atSec after its tick timer RUNS
+     * OUT — i.e. after the ability lands. A restarted countdown/timer does NOT re-cue a spent callout.
      */
     private fun calloutDue(callout: RouteData.TimedCallout, phaseElapsedSec: Int): Boolean {
         val timer = callout.timer
         if (timer != null) {
             if (timer.startCount == 0 || timer.elapsedTicks < 0) return false // never armed / fight reset
             if (timer.elapsedTicks < timer.totalTicks + callout.atSec * 20) return false
-            if (firedCountdownCallouts[callout.key] == timer.startCount) return false
-            firedCountdownCallouts[callout.key] = timer.startCount
-            return true
+            return firedCallouts.add(callout.key)
         }
         val countdown = callout.countdown
             ?: return phaseElapsedSec >= callout.atSec && firedCallouts.add(callout.key)
@@ -344,9 +332,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             else -> return false // reset since its last run
         }
         if (elapsedTicks < callout.atSec * 20) return false
-        if (firedCountdownCallouts[callout.key] == countdown.startCount) return false
-        firedCountdownCallouts[callout.key] = countdown.startCount
-        return true
+        return firedCallouts.add(callout.key)
     }
 
     /** Draws each marker in the list (box + its decorations); no tracer chain. */

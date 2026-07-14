@@ -126,15 +126,16 @@ Floating **in-world text** at a block position (no beacon, no tracer).
 ### `callouts`
 
 A **timed Guide message** — not a placed object, but phase-scoped guidance. Shown on the Guide HUD
-widget `atSec` into the phase, only while the class runs the [route](#routes-the-route-files) it
-is written in (see also the route-level `"guide"` shorthand there).
+widget `atSec` into the phase, **once per phase** (a wipe/re-entry re-arms it), only while the
+class runs the [route](#routes-the-route-files) it is written in (see also the route-level
+`"guide"` shorthand there).
 
 | Field | Type | Meaning |
 |---|---|---|
 | `guide` | string | Key into [`guide.json`](#guidejson) `timedMessages`. |
 | `atSec` | int | Seconds into the phase to show it. |
-| `followsCountdown` | string, optional | A [route-declared countdown](#countdown-widgets-route-declared) id (= the route id): `atSec` then counts from that countdown's latest (re)start instead of the phase start, and the callout **re-fires on every restart** (a pillar that re-forms and breaks again re-cues). An `atSec` at/past the countdown's length fires as it runs out. |
-| `afterTimer` | string, optional | A `TickTimers` backend timer id (`py` = Storm's catalyst shout → strike, `thunder` = Storm's spawn → Thunder Strike): `atSec` then counts from the timer **running out** — i.e. from the ability *landing* — and re-fires once per shout. Mutually exclusive with `followsCountdown`. Server-tick accurate. |
+| `followsCountdown` | string, optional | A [route-declared countdown](#countdown-widgets-route-declared) id (= the route id): `atSec` then counts from that countdown's latest (re)start instead of the phase start. An `atSec` at/past the countdown's length fires as it runs out. Still once per phase: a countdown that restarts after the callout fired does not re-cue it. |
+| `afterTimer` | string, optional | A `TickTimers` backend timer id (`py` = Storm's catalyst shout → strike, `thunder` = Storm's spawn → Thunder Strike): `atSec` then counts from the timer **running out** — i.e. from the ability *landing*. Fires on the first landing only (once per phase). Mutually exclusive with `followsCountdown`. Server-tick accurate. |
 
 ```jsonc
 { "guide": "dpsMaxorBeam", "atSec": 20 }
@@ -169,8 +170,9 @@ in `sections`.
 
 ### `trigger` (nested in a spot)
 
-A one-shot cue that fires when the player enters the spot's box, **only while that spot is on the
-local player's own route**. Provide either a `guide` key or inline `parts`.
+A one-shot cue that fires the **first** time the player enters the spot's box — once per phase,
+leaving and re-entering does not re-cue — and **only while that spot is on the local player's own
+route**. Provide either a `guide` key or inline `parts`.
 
 | Field | Type | Meaning |
 |---|---|---|

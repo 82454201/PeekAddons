@@ -86,13 +86,13 @@ object RouteData {
     ) : Gated(sectionOrder, route)
 
     /**
-     * A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key].
+     * A timed callout: [message] shows on the Guide widget [atSec] seconds into the phase, once per [key]
+     * per phase — whatever the anchor, a callout never fires twice in one phase attempt.
      * [route] is the canonical route id gating it (checked against the class's dashboard toggle at fire
      * time) for a callout carried by a route; `null` for a class file's own, never gated.
      * A non-null [countdown] re-anchors [atSec] to that countdown's latest (re)start instead of the phase
-     * start — the callout then re-fires once per countdown start (its `startCount` is the latch). A
-     * non-null [timer] instead anchors [atSec] to the tick timer RUNNING OUT (the ability landing), also
-     * once per timer start.
+     * start; a non-null [timer] instead anchors [atSec] to the tick timer RUNNING OUT (the ability
+     * landing). A restarted countdown/timer does not re-cue a callout that already fired.
      */
     class TimedCallout internal constructor(
         @JvmField val key: String,
