@@ -30,17 +30,16 @@
       { "text": "PURPLE", "color": "PURPLE", "bold": true },
       { "text": " PILLAR!"}
     ],
-    "pyLowerPillar": [
-      { "text": "LOWER THE PILLAR NOW", "color": "RED", "bold": true }
-    ],
     "sscStart": [
       { "text": "Go to Simon Says "},
       { "text": "NOW!", "color": "RED", "bold": true }
     ],
     "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
-    "crushStorm3": [ { "text": "start crushing storm in: 3" } ],
-    "crushStorm2": [ { "text": "start crushing storm in: 2" } ],
-    "crushStorm1": [ { "text": "start crushing storm in: 1" } ],
+    "crushStorm3": [ { "text": "Lower the pillar in: 3" } ],
+    "crushStorm2": [ { "text": "Lower the pillar in: 2" } ],
+    "crushStorm1": [ { "text": "Lower the pillar in: 1" } ],
+    "pyLowerPillar": [ { "text": "LOWER THE PILLAR NOW", "color": "RED", "bold": true }],
+    "pyGoStairs": [ { "text": "GO TO STAIRS NOW!", "color": "RED", "bold": true }],
     "getLeftCrystal": [ { "text": "Get left crystal" } ],
     "placeLeftPodium": [ { "text": "Place left podium" } ],
     "getRightCrystal": [ { "text": "Get right crystal" } ],

@@ -12,8 +12,28 @@
       "atSec": 4
     },
     {
+      "guide": "crushStorm3",
+      "afterTimer": "py",
+      "atSec": -3
+    },
+    {
+      "guide": "crushStorm2",
+      "afterTimer": "py",
+      "atSec": -2
+    },
+    {
+      "guide": "crushStorm1",
+      "afterTimer": "py",
+      "atSec": -1
+    },
+    {
       "guide": "pyLowerPillar",
       "afterTimer": "py"
+    },
+    {
+      "guide": "pyGoStairs",
+      "afterTimer": "py",
+      "atSec": 3
     }
   ],
   "blockTriggers": [

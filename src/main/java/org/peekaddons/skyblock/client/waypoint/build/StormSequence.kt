@@ -13,9 +13,9 @@ import org.peekaddons.skyblock.client.waypoint.marker.Waypoint
  * pad) and an on-screen countdown to the 32s "crush" mark.
  *
  * Timeline: CHARGE_PAD (stand on the 5×5 pad 7s) → COUNTDOWN (action-bar countdown to the 32s mark) →
- * CRUSH_PAD (pad reappears at 32s, stand 2s) → STAIRS ("Move to stairs!"). The "start crushing storm
- * in: 3/2/1" Guide cues are NOT here: they are `stormTank.json` route callouts (guide.json texts,
- * `atSec` relative to the phase), so their timing is editable without a rebuild.
+ * CRUSH_PAD (pad reappears at 32s, stand 2s) → STAIRS ("Move to stairs!"). The 3/2/1 "Lower the
+ * pillar" Guide cues are NOT here: they are `py.json` route callouts anchored to the PY strike timer
+ * (`afterTimer: "py"` with negative `atSec`), so their timing is editable without a rebuild.
  */
 @JvmSuppressWildcards
 class StormSequence {

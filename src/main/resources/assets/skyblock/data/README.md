@@ -135,7 +135,7 @@ class runs the [route](#routes-the-route-files) it is written in (see also the r
 | `guide` | string | Key into [`guide.json`](#guidejson) `timedMessages`. |
 | `atSec` | int | Seconds into the phase to show it. |
 | `followsCountdown` | string, optional | A [route-declared countdown](#countdown-widgets-route-declared) id (= the route id): `atSec` then counts from that countdown's latest (re)start instead of the phase start. An `atSec` at/past the countdown's length fires as it runs out. Still once per phase: a countdown that restarts after the callout fired does not re-cue it. |
-| `afterTimer` | string, optional | A `TickTimers` backend timer id (`py` = Storm's catalyst shout → strike, `thunder` = Storm's spawn → Thunder Strike): `atSec` then counts from the timer **running out** — i.e. from the ability *landing*. Fires on the first landing only (once per phase). Mutually exclusive with `followsCountdown`. Server-tick accurate. |
+| `afterTimer` | string, optional | A `TickTimers` backend timer id (`py` = Storm's catalyst shout → strike, `thunder` = Storm's spawn → Thunder Strike): `atSec` then counts from the timer **running out** — i.e. from the ability *landing*. A **negative** `atSec` counts back from the landing, cueing before it (e.g. `-3` fires 3s before the strike — the bundled PY "Lower the pillar in: 3/2/1" chain). Fires once per phase, on the first landing only. Mutually exclusive with `followsCountdown`. Server-tick accurate. |
 
 ```jsonc
 { "guide": "dpsMaxorBeam", "atSec": 20 }
