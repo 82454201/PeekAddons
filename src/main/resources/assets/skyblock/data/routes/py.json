@@ -5,16 +5,15 @@
   "callouts": [
     {
       "guide": "pyBugattiInit",
-      "atSec": 3
+      "atSec": 1
     },
     {
       "guide": "pyBugattiStart",
-      "atSec": 9
+      "atSec": 4
     },
     {
       "guide": "pyLowerPillar",
-      "afterTimer": "py",
-      "atSec": 2
+      "afterTimer": "py"
     }
   ],
   "blockTriggers": [
