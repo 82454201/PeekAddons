@@ -48,7 +48,6 @@ theming — is in [`src/main/resources/assets/skyblock/data/README.md`](src/main
 
 ```
 ./gradlew build          # jar lands in build/libs/
-./gradlew dashboardPreview   # open the dashboard UI without launching the game
 ```
 
 ## Disclaimer
