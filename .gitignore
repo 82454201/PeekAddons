@@ -24,8 +24,11 @@ hs_err_pid*
 # Local dashboard preview harness
 /src/preview/java/org/peekaddons/skyblock/preview/
 
-# Common working directory
-run
+# Kotlin 2.x toolchain session/error data
+.kotlin/
+
+# Common working directory (anchored for the same reason as /build/)
+/run/
 
 # Game logs from dev runs
 logs/
