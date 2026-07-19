@@ -26,11 +26,17 @@ class PeekConfig {
     /* Master switch for the whole mod. */
     @JvmField var modEnabled = true
 
+    /* Tracer lines (waypoint-to-waypoint chains + crosshair tracers): master switch. */
+    @JvmField var tracersEnabled = true
+
     /* Tracer (waypoint-to-waypoint chain) line thickness, in gizmo stroke units. */
     @JvmField var tracerThickness = 1.5f
 
     /* Tracer line opacity, 0..1. */
     @JvmField var tracerAlpha = 1.0f
+
+    /* Master switch for the flowing path ribbons (the chevron trails). */
+    @JvmField var pathsEnabled = true
 
     /* Path chevron size (half-length in blocks). */
     @JvmField var arrowSize = 1.0f
@@ -49,6 +55,19 @@ class PeekConfig {
 
     /* Color of the Dungeon Breaker block highlights. */
     @JvmField var dbBlockColor: WaypointColor = WaypointColor.ORANGE
+
+    /* Dungeon Breaker block highlights: master switch, box glow (fill opacity, 0..1), outline thickness. */
+    @JvmField var dbBlocksEnabled = true
+    @JvmField var dbBlockGlow = 0.20f
+    @JvmField var dbBlockThickness = 2.0f
+
+    /* Waypoint spot boxes: master switch, glow (fill opacity, 0..1), outline thickness. */
+    @JvmField var spotsEnabled = true
+    @JvmField var spotGlow = 0.20f
+    @JvmField var spotThickness = 2.0f
+
+    /* The Goldor death-barrier alert (HUD widget + screen vignette), under "Settings" → Death Barrier. */
+    @JvmField var deathBarrier: DeathBarrierConfig = DeathBarrierConfig()
 
     /* Auto party-chat callout settings, shown under the "Callouts" dashboard category. */
     @JvmField var callouts: CalloutConfig = CalloutConfig()

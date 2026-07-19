@@ -38,6 +38,7 @@ object RouteData {
         "BLAZE_ROD" to Marker.Icon(Identifier.parse("minecraft:textures/item/blaze_rod.png"), 16),
         "HASTE" to Marker.Icon(Identifier.parse("minecraft:textures/mob_effect/haste.png"), 18),
         "SPEED" to Marker.Icon(Identifier.parse("minecraft:textures/mob_effect/speed.png"), 18),
+        "GOLDEN_HORSE_ARMOR" to Marker.Icon(Identifier.parse("minecraft:textures/item/golden_horse_armor.png"), 16),
     )
 
     @Volatile

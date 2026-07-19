@@ -12,6 +12,7 @@ import org.peekaddons.skyblock.client.config.HudConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.dungeon.Countdowns
 import org.peekaddons.skyblock.client.gui.hud.widgets.CountdownWidget
+import org.peekaddons.skyblock.client.gui.hud.widgets.DeathZoneWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.Widget
 
@@ -31,16 +32,19 @@ class Hud : HudElement {
             val pos = position(widget)
             val cx = Math.round(pos.x * graphics.guiWidth())
             val cy = Math.round(pos.y * graphics.guiHeight())
-            drawCentered(graphics, font, text, cx, cy, pos.scale, widget.color())
+            drawCentered(graphics, font, text, cx, cy, pos.scale, widget.color(), widget.background())
         }
     }
 
     companion object {
         private val ID = Identifier.parse("skyblock:hud")
 
+        /** Backing-box padding around the text, matching [HudEditorScreen]'s drag-box padding. */
+        private const val PAD = 3
+
         /** The always-present widgets; the route-declared [CountdownWidget]s are appended. */
         private val BUILTIN: List<Widget> =
-            listOf(GuideWidget())
+            listOf(GuideWidget(), DeathZoneWidget())
 
         private var all: List<Widget> = BUILTIN
         private var countdownsVersion = -1
@@ -73,22 +77,29 @@ class Hud : HudElement {
         /** Plain-text convenience for the [Component] overload. */
         @JvmStatic
         fun drawCentered(graphics: GuiGraphicsExtractor, font: Font, text: String,
-                         cx: Int, cy: Int, scale: Float, color: Int) {
-            drawCentered(graphics, font, Component.literal(text), cx, cy, scale, color)
+                         cx: Int, cy: Int, scale: Float, color: Int, background: Int = 0) {
+            drawCentered(graphics, font, Component.literal(text), cx, cy, scale, color, background)
         }
 
         /**
          * Draws text centered on (cx, cy) with Minecraft's font (resource-pack aware) and a drop shadow, scaled
-         * by `scale` about the center via the pose matrix.
+         * by `scale` about the center via the pose matrix. A non-zero `background` first fills a padded backing
+         * box behind the text (same padding as the `/pa hud` editor's drag box, so the two line up).
          */
         @JvmStatic
         fun drawCentered(graphics: GuiGraphicsExtractor, font: Font, text: Component,
-                         cx: Int, cy: Int, scale: Float, color: Int) {
+                         cx: Int, cy: Int, scale: Float, color: Int, background: Int = 0) {
             val pose = graphics.pose()
             pose.pushMatrix()
             pose.translate(cx.toFloat(), cy.toFloat())
             pose.scale(scale)
-            graphics.text(font, text, -font.width(text) / 2, -font.lineHeight / 2, color, true)
+            val left = -font.width(text) / 2
+            val top = -font.lineHeight / 2
+            if (background != 0) {
+                graphics.fill(left - PAD, top - PAD,
+                    left + font.width(text) + PAD, top + font.lineHeight + PAD, background)
+            }
+            graphics.text(font, text, left, top, color, true)
             pose.popMatrix()
         }
     }

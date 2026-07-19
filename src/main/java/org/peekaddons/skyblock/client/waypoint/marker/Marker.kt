@@ -57,8 +57,9 @@ interface Marker {
 
     /**
      * A containment trigger: while the player is inside the marker box, the renderer shows [message] once on
-     * the Guide HUD (re-arming on exit). [callout] is party-chat text auto-sent as `/pc <callout>` on reaching
-     * the box (once per entry, if callouts are enabled); `null` for no callout.
+     * the Guide HUD (re-arming on exit). [calloutKey] names the `partychat.json` template auto-sent as
+     * `/pc <text>` on reaching the box (once per entry, if enabled; the dashboard override stored under the
+     * same key wins over the template); `null` for no callout.
      */
-    data class Trigger(val message: Component, val callout: String?)
+    data class Trigger(val message: Component, val calloutKey: String?)
 }

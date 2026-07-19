@@ -129,6 +129,7 @@ object JSONDataLoader {
      */
     private fun loadRoutes(): RoutesData {
         val data = RoutesData()
+        val failed = ArrayList<String>()
         try {
             Files.createDirectories(DIR)
             val dir = DIR.resolve(ROUTES_DIR)
@@ -144,13 +145,25 @@ object JSONDataLoader {
                     }
                 } catch (e: Exception) {
                     LOGGER.warn("Failed to parse route file {}; that route is skipped", file.fileName, e)
+                    failed.add(file.fileName.toString())
                 }
             }
         } catch (e: Exception) {
             LOGGER.warn("Failed to load the routes folder; no routes", e)
+        } finally {
+            routeParseFailures = failed
         }
         return data
     }
+
+    @Volatile private var routeParseFailures: List<String> = emptyList()
+
+    /**
+     * File names in `routes/` that failed to parse on the last (re)load and were skipped — surfaced as a
+     * dashboard note so a malformed route can't silently vanish from the roster.
+     */
+    @JvmStatic
+    fun routeParseFailures(): List<String> = routeParseFailures
 
     /**
      * Splits a pre-folder `config/peekaddons/routes.json` into `routes/` — one file per route, the user's
@@ -424,24 +437,32 @@ object JSONDataLoader {
         if (data == null) return null
         val guide = data.guide
         val message = if (guide != null) triggerMessage(guide, guide) else component(data.parts)
-        return Marker.Trigger(message, calloutText(data))
+        return Marker.Trigger(message, calloutKey(data))
     }
 
     /**
-     * The default `/pc` text a trigger sends, or `null` — the trigger's `partyChat` key resolved via
-     * `partychat.json`. A key with no `partychat.json` entry is dropped (warned once per reload), so a
-     * callout exists only when the key is BOTH defined there AND referenced by a trigger. The per-spot
-     * dashboard override still applies on top.
+     * The trigger's validated `partyChat` key, or `null`. A key with no `partychat.json` entry is dropped
+     * (warned once per reload), so a callout fires only when the key is BOTH defined there AND referenced
+     * by a trigger. The `/pc` text is resolved at fire time: the dashboard override stored under the key,
+     * else the [partyChatText] template.
      */
     @JvmStatic
-    fun calloutText(data: JSONData.TriggerData?): String? {
+    fun calloutKey(data: JSONData.TriggerData?): String? {
         val key = data?.partyChat ?: return null
-        val text = partyChat[key]
-        if (text == null) {
+        if (partyChat[key] == null) {
             LOGGER.warn("Trigger references partyChat key '{}' with no partychat.json entry; callout dropped", key)
+            return null
         }
-        return text
+        return key
     }
+
+    /** The `partychat.json` templates, key → default `/pc` text, in file order. */
+    @JvmStatic
+    fun partyChatTemplates(): Map<String, String> = partyChat
+
+    /** The `partychat.json` template text for a key, or `null`. */
+    @JvmStatic
+    fun partyChatText(key: String): String? = partyChat[key]
 
     /** Builds a styled [Component] from a list of [JSONData.PartData] runs. */
     @JvmStatic

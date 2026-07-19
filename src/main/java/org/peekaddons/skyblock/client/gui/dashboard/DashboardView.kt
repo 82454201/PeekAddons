@@ -36,11 +36,14 @@ class DashboardView(private val requestClose: () -> Unit) {
     private sealed interface Item
     private class HeaderItem(val label: String) : Item
     private class NoteItem(val label: String) : Item
-    private class ToggleItem(val label: String, val get: () -> Boolean, val action: () -> Unit) : Item
-    private class CycleItem(val label: String, val value: () -> String, val swatch: () -> Int, val action: () -> Unit) : Item
+    private class ToggleItem(val label: String, val get: () -> Boolean, val action: () -> Unit,
+                             val child: Boolean = false) : Item
+    private class CycleItem(val label: String, val value: () -> String, val swatch: () -> Int, val action: () -> Unit,
+                            val child: Boolean = false) : Item
     private class SliderItem(
         val label: String, val min: Float, val max: Float,
         val get: () -> Float, val set: (Float) -> Unit, val fmt: (Float) -> String,
+        val child: Boolean = false,
     ) : Item
     private class CalloutItem(val entry: Callouts.Entry) : Item
     private class PresetItem(val preset: Presets.Preset) : Item
@@ -61,7 +64,7 @@ class DashboardView(private val requestClose: () -> Unit) {
     /** The slider row currently being dragged, or `null`. */
     private var draggingSlider: Placed? = null
 
-    /** Spot label of the callout whose text field is being edited, or `null`; [editBuffer] holds the live text. */
+    /** `partychat.json` key of the callout whose text field is being edited, or `null`; [editBuffer] holds the live text. */
     private var editingCallout: String? = null
     private var editBuffer = ""
 
@@ -129,12 +132,17 @@ class DashboardView(private val requestClose: () -> Unit) {
 
         // Per-class routes: a switch for every roster route, in filename order — any class may try any route.
         val routes = RouteData.routes()
-        if (routes.isNotEmpty()) {
+        val failures = JSONDataLoader.routeParseFailures()
+        if (routes.isNotEmpty() || failures.isNotEmpty()) {
             items.add(HeaderItem("Routes"))
             for (route in routes) {
                 items.add(ToggleItem(route.displayName,
                     { cfg.routeEnabled(route.id) },
                     { cfg.setRouteEnabled(route.id, !cfg.routeEnabled(route.id)) }))
+            }
+            // A malformed route file is skipped by the loader; say so here instead of only in the log.
+            for (name in failures) {
+                items.add(NoteItem("$name failed to parse — route skipped (see log)"))
             }
         }
         return items
@@ -146,7 +154,7 @@ class DashboardView(private val requestClose: () -> Unit) {
         items.add(ToggleItem("Enable party callouts", { cc.enabled }, { cc.enabled = !cc.enabled }))
         val entries = Callouts.entries()
         if (entries.isEmpty()) {
-            items.add(NoteItem("No callouts configured (add \"partyChat\" to a spot's trigger)"))
+            items.add(NoteItem("No callouts configured (add entries to partychat.json)"))
         } else {
             for (entry in entries) items.add(CalloutItem(entry))
         }
@@ -165,23 +173,47 @@ class DashboardView(private val requestClose: () -> Unit) {
         return presets.map { PresetItem(it) }
     }
 
-    /** The Settings rows: the path-arrow sliders plus the db-block color cycle. */
+    /**
+     * The Settings rows, grouped into trees: Path (arrow sliders), Death Barrier (its two outputs),
+     * Dungeon Breaker Blocks (glow/thickness/color), Spots (glow/thickness) and Tracer
+     * (thickness/opacity). Every tree's title row IS its master toggle.
+     */
     private fun settingsItems(): List<Item> {
         val c = PeekConfig.get()
+        val db = c.deathBarrier
         return listOf(
+            ToggleItem("Path", { c.pathsEnabled }, { c.pathsEnabled = !c.pathsEnabled }),
             SliderItem("Arrow speed", 0f, 6.0f, { c.arrowSpeed }, { v -> c.arrowSpeed = v },
-                { v -> String.format(Locale.ROOT, "%.1f/s", v) }),
+                { v -> String.format(Locale.ROOT, "%.1f/s", v) }, child = true),
             SliderItem("Arrow size", 0.25f, 1.5f, { c.arrowSize }, { v -> c.arrowSize = v },
-                { v -> String.format(Locale.ROOT, "%.2f", v) }),
+                { v -> String.format(Locale.ROOT, "%.2f", v) }, child = true),
             SliderItem("Visibility", 0f, 1.0f, { c.arrowAlpha }, { v -> c.arrowAlpha = v },
-                { v -> "${Math.round(v * 100)}%" }),
+                { v -> "${Math.round(v * 100)}%" }, child = true),
             SliderItem("Thickness", 1.0f, 20.0f, { c.arrowThickness }, { v -> c.arrowThickness = v },
-                { v -> String.format(Locale.ROOT, "%.1f", v) }),
+                { v -> String.format(Locale.ROOT, "%.1f", v) }, child = true),
             SliderItem("Arrow spacing", 1.0f, 8.0f, { c.arrowSpacing }, { v -> c.arrowSpacing = v },
-                { v -> String.format(Locale.ROOT, "%.1f", v) }),
-            // The Dungeon Breaker block highlight color, cycled like the per-class waypoint color.
-            CycleItem("DB block color", { c.dbBlockColor.label() }, { c.dbBlockColor.argb() },
-                { c.dbBlockColor = c.dbBlockColor.next() }),
+                { v -> String.format(Locale.ROOT, "%.1f", v) }, child = true),
+            ToggleItem("Death Barrier", { db.enabled }, { db.enabled = !db.enabled }),
+            ToggleItem("Screen effect", { db.vignette }, { db.vignette = !db.vignette }, child = true),
+            ToggleItem("Warning widget", { db.widget }, { db.widget = !db.widget }, child = true),
+            ToggleItem("Dungeon Breaker Blocks", { c.dbBlocksEnabled }, { c.dbBlocksEnabled = !c.dbBlocksEnabled }),
+            SliderItem("Glow", 0f, 1.0f, { c.dbBlockGlow }, { v -> c.dbBlockGlow = v },
+                { v -> "${Math.round(v * 100)}%" }, child = true),
+            SliderItem("Thickness", 0.5f, 8.0f, { c.dbBlockThickness }, { v -> c.dbBlockThickness = v },
+                { v -> String.format(Locale.ROOT, "%.1f", v) }, child = true),
+            // The highlight color, cycled like the per-class waypoint color.
+            CycleItem("Block color", { c.dbBlockColor.label() }, { c.dbBlockColor.argb() },
+                { c.dbBlockColor = c.dbBlockColor.next() }, child = true),
+            ToggleItem("Spots", { c.spotsEnabled }, { c.spotsEnabled = !c.spotsEnabled }),
+            SliderItem("Glow", 0f, 1.0f, { c.spotGlow }, { v -> c.spotGlow = v },
+                { v -> "${Math.round(v * 100)}%" }, child = true),
+            SliderItem("Thickness", 0.5f, 8.0f, { c.spotThickness }, { v -> c.spotThickness = v },
+                { v -> String.format(Locale.ROOT, "%.1f", v) }, child = true),
+            ToggleItem("Tracer", { c.tracersEnabled }, { c.tracersEnabled = !c.tracersEnabled }),
+            SliderItem("Thickness", 0.5f, 8.0f, { c.tracerThickness }, { v -> c.tracerThickness = v },
+                { v -> String.format(Locale.ROOT, "%.1f", v) }, child = true),
+            SliderItem("Opacity", 0f, 1.0f, { c.tracerAlpha }, { v -> c.tracerAlpha = v },
+                { v -> "${Math.round(v * 100)}%" }, child = true),
         )
     }
 
@@ -206,8 +238,22 @@ class DashboardView(private val requestClose: () -> Unit) {
         return out
     }
 
-    /** Rows drawn as children of the row above them, inset with a tree guide (the per-spot callouts). */
-    private fun isTreeChild(item: Item): Boolean = item is CalloutItem || item is NoteItem
+    /**
+     * Rows drawn as children of the row above them, inset with a tree guide: the per-spot callouts, plus
+     * any toggle/slider row flagged `child` (the Settings trees, whose parent row carries the master toggle).
+     */
+    private fun isTreeChild(item: Item): Boolean = when (item) {
+        is CalloutItem, is NoteItem -> true
+        is ToggleItem -> item.child
+        is SliderItem -> item.child
+        is CycleItem -> item.child
+        else -> false
+    }
+
+    /** Whether the row at `i` heads a tree: a control row (not a header) whose next row is its first child. */
+    private fun isTreeTitle(i: Int): Boolean =
+        !isTreeChild(placed[i].item) && placed[i].item !is HeaderItem &&
+            i + 1 < placed.size && isTreeChild(placed[i + 1].item)
 
     // --- region helpers (GUI-scaled coords; shared by render + click) ------
 
@@ -362,7 +408,11 @@ class DashboardView(private val requestClose: () -> Unit) {
         val cutoff = bodyCutoff()
         NVGRenderer.pushScissor(b.x.toFloat(), b.y.toFloat(), b.w.toFloat(), (cutoff - b.y).toFloat())
         drawTreeGuides() // under the rows, so hover/control fills paint over the line ends
-        for (p in placed) {
+        for ((i, p) in placed.withIndex()) {
+            // A tree's title row gets a brighter full-width backing bar, like a header but interactive.
+            if (isTreeTitle(i)) {
+                nrect(b.x, p.rect.y, b.w, p.rect.h, Theme.TREE_TITLE_BG, Theme.CORNER_RADIUS)
+            }
             when (val item = p.item) {
                 is HeaderItem -> drawHeader(p.rect, item.label)
                 is NoteItem -> textMid(item.label, p.rect.x, p.rect, Theme.TEXT_MUTED)
@@ -631,9 +681,11 @@ class DashboardView(private val requestClose: () -> Unit) {
     private fun centeredText(s: String, cx: Float, y: Float, color: Int) =
         ntext(s, cx - NVGRenderer.textWidth(s, Theme.FONT) / 2f, y, Theme.FONT, color)
 
-    /** The shared square switch: track + sliding square knob, drawn into `rect`. */
+    /** The shared square switch: outlined track + sliding square knob, drawn into `rect`. */
     private fun drawToggleControl(rect: Rect, on: Boolean) {
         nrect(rect.x, rect.y, rect.w, rect.h, if (on) Theme.ACCENT else Theme.TOGGLE_OFF, Theme.CORNER_RADIUS)
+        NVGRenderer.rectOutline(rect.x.toFloat(), rect.y.toFloat(), rect.w.toFloat(), rect.h.toFloat(),
+            Theme.TOGGLE_OUTLINE, Theme.CORNER_RADIUS)
         val knob = rect.h - 4
         val kx = if (on) rect.right - knob - 2 else rect.x + 2
         nrect(kx, rect.y + 2, knob, knob, Theme.TOGGLE_KNOB, Theme.CORNER_RADIUS)
@@ -646,11 +698,11 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     /** Right-aligned toggle aside, an editable "/pc <text>" field in the middle, the spot label on the left. */
     private fun drawCallout(row: Rect, entry: Callouts.Entry) {
-        textMid(entry.label, row.x, row, Theme.TEXT)
+        textMid(entry.key, row.x, row, Theme.TEXT)
 
         // Editable text field: shows the live buffer while focused, else the stored text.
         val field = calloutFieldRect(row)
-        val editing = entry.label == editingCallout
+        val editing = entry.key == editingCallout
         nrect(field.x, field.y, field.w, field.h, if (editing) Theme.ROW_BG_HOVER else Theme.ROW_BG, Theme.CORNER_RADIUS)
         val value = if (editing) editBuffer else (entry.text ?: "")
         textMid("/pc", field.x + 6, field, Theme.TEXT_MUTED)
@@ -661,7 +713,7 @@ class DashboardView(private val requestClose: () -> Unit) {
             nrect(caretX, field.y + 5, 1, field.h - 10, Theme.TEXT)
         }
 
-        val on = !PeekConfig.get().callouts.disabled.contains(entry.label)
+        val on = !PeekConfig.get().callouts.disabled.contains(entry.key)
         drawToggleControl(toggleControlRect(row), on)
     }
 
@@ -803,16 +855,16 @@ class DashboardView(private val requestClose: () -> Unit) {
 
     private fun clickCallout(row: Rect, entry: Callouts.Entry, mx: Double, my: Double) {
         if (calloutFieldRect(row).contains(mx, my)) {
-            if (entry.label != editingCallout) {
+            if (entry.key != editingCallout) {
                 commitEdit() // focus this field for editing
-                editingCallout = entry.label
+                editingCallout = entry.key
                 editBuffer = entry.text ?: ""
             }
             return
         }
         commitEdit()
         if (toggleControlRect(row).contains(mx, my)) {
-            PeekConfig.get().callouts.toggle(entry.label)
+            PeekConfig.get().callouts.toggle(entry.key)
         }
     }
 

@@ -25,4 +25,7 @@ abstract class Widget protected constructor(
 
     /** Text color (packed ARGB). */
     open fun color(): Int = 0xFFFFD23F.toInt()
+
+    /** Backing-box color (packed ARGB) drawn behind the text on the live HUD, or 0 for no box. */
+    open fun background(): Int = 0
 }

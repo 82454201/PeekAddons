@@ -234,6 +234,7 @@ a dashboard toggle as well.
 | `BLAZE_ROD` | Blaze Rod item |
 | `HASTE` | Haste effect |
 | `SPEED` | Speed effect |
+| `GOLDEN_HORSE_ARMOR` | Golden Horse Armor item |
 
 ### Mechanics
 

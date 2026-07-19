@@ -13,15 +13,19 @@ import org.peekaddons.skyblock.client.callout.Callouts
 import org.peekaddons.skyblock.client.chat.ChatDispatcher
 import org.peekaddons.skyblock.client.config.ClassConfig
 import org.peekaddons.skyblock.client.config.PeekConfig
+import org.peekaddons.skyblock.client.data.JSONDataLoader
 import org.peekaddons.skyblock.client.data.RouteData
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.dungeon.DungeonState
+import org.peekaddons.skyblock.client.gui.hud.widgets.DeathZoneWidget
 import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
+import org.peekaddons.skyblock.client.waypoint.build.DeathBarriers
 import org.peekaddons.skyblock.client.waypoint.build.DungeonBreakerBlockBuilder
 import org.peekaddons.skyblock.client.waypoint.build.GoldorSections
 import org.peekaddons.skyblock.client.waypoint.build.StormSequence
 import org.peekaddons.skyblock.client.waypoint.build.WaypointBuilder
+import org.peekaddons.skyblock.client.waypoint.marker.DungeonBreakerBlock
 import org.peekaddons.skyblock.client.waypoint.marker.Marker
 import org.peekaddons.skyblock.client.waypoint.marker.PathRibbon
 import org.peekaddons.skyblock.client.waypoint.marker.Waypoint
@@ -91,6 +95,16 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         WaypointIconOverlay.clear()
         val player = client.player ?: return
         if (!PeekConfig.get().modEnabled || client.level == null) return
+        // The death barriers are live during the real Goldor fight, and also in the dev preview or while
+        // the boxes are drawn (`/pa dev deathbarrier`), so they can be verified in place outside a run. The
+        // door watches tick first — an opened section door retires its barrier — then the still-lethal
+        // boxes draw and the "Death zone alert" (text widget + red vignette, a class-independent safety
+        // cue) is pushed.
+        val barriersLive = devPreview || DeathBarriers.shown() ||
+            (dungeon.inSeventhFloorBoss() && dungeon.phase() == DungeonPhase.BOSS_GOLDOR)
+        if (barriersLive) DeathBarriers.tick(client.level!!)
+        if (DeathBarriers.shown()) emitDeathBarriers(client)
+        DeathZoneWidget.setInZone(barriersLive && DeathBarriers.intersects(player.boundingBox))
         // Dev preview short-circuits the dungeon gating: draw every waypoint anywhere (singleplayer testing).
         if (devPreview) {
             emitPreview(client)
@@ -105,6 +119,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             firedBlockTriggers.clear()
             firedTriggerLabels.clear()
             goldorSections.reset()
+            // Not while barrier verification is running (`/pa dev deathbarrier`; the dev preview returned
+            // above): a per-tick reset would wipe the door watches' seen-standing state between ticks.
+            if (!DeathBarriers.shown()) DeathBarriers.reset()
             stormRunning = false
             return
         }
@@ -175,17 +192,33 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
     /** Text markers for each db-block label, in the configured db-block color, for the HUD overlay. */
     private fun dbLabelMarkers(labels: List<RouteData.TextLabel>): List<TextMarker> {
-        if (labels.isEmpty()) return emptyList()
+        if (labels.isEmpty() || !PeekConfig.get().dbBlocksEnabled) return emptyList()
         val color = vibrant(ARGB.opaque(PeekConfig.get().dbBlockColor.argb()))
         return labels.map { TextMarker(it.center, it.text, color, DB_LABEL_SCALE) }
     }
 
     /** Adds an icon marker (at its center, in its own tint) for each icon-bearing marker in the list. */
     private fun collectIcons(markers: List<Marker>, out: MutableList<IconMarker>) {
+        val config = PeekConfig.get()
         for (marker in markers) {
+            // Icons follow their marker family's master toggle, like the boxes they decorate.
+            if (!(if (marker is DungeonBreakerBlock) config.dbBlocksEnabled else config.spotsEnabled)) continue
             val icon = marker.icon ?: continue
             out.add(IconMarker(marker.center, icon.texture, icon.size, marker.iconArgb))
         }
+    }
+
+    /**
+     * Sends the party-chat callout for a `partychat.json` key — the dashboard override stored under the
+     * key, else the template — honoring the per-key enable toggle; no-op for `null`. The `/pa dev`
+     * preview has no party to talk to, so it echoes the would-be `/pc` locally instead of sending.
+     */
+    private fun fireCallout(key: String?) {
+        if (key == null) return
+        val callouts = PeekConfig.get().callouts
+        if (!callouts.isEnabled(key)) return
+        val text = callouts.textOr(key, JSONDataLoader.partyChatText(key)) ?: return
+        if (devPreview) Callouts.echoLocally(text) else Callouts.send(text)
     }
 
     /**
@@ -205,14 +238,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             // add() latches the label for the phase (and dedupes one shared by two entries).
             if (firedTriggerLabels.add(label)) {
                 GuideWidget.show(trigger.message) // first entry this phase
-                // Auto party-chat callout, if the spot carries one and it's enabled. The /pa dev preview
-                // has no party to talk to, so it echoes the would-be /pc locally instead of sending.
-                val callout = trigger.callout
-                val callouts = PeekConfig.get().callouts
-                if (callout != null && callouts.isEnabled(label)) {
-                    val text = callouts.textOr(label, callout)!!
-                    if (devPreview) Callouts.echoLocally(text) else Callouts.send(text)
-                }
+                fireCallout(trigger.calloutKey)
             }
         }
     }
@@ -274,12 +300,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
             } else if (armedBlockTriggers.remove(blockTrigger)) {
                 firedBlockTriggers.add(blockTrigger)
                 GuideWidget.show(blockTrigger.trigger.message)
-                val callout = blockTrigger.trigger.callout
-                val label = blockTrigger.label
-                if (callout != null && label != null && PeekConfig.get().callouts.isEnabled(label)) {
-                    val text = PeekConfig.get().callouts.textOr(label, callout)!!
-                    if (devPreview) Callouts.echoLocally(text) else Callouts.send(text)
-                }
+                fireCallout(blockTrigger.trigger.calloutKey)
             }
         }
     }
@@ -340,8 +361,24 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         for (marker in markers) emitMarker(marker, eye)
     }
 
+    /**
+     * Draws the still-lethal [DeathBarriers] boxes in warning red (`/pa dev deathbarrier`) — a barrier whose
+     * section door has opened is not drawn. Its own gizmo window: it runs before the dungeon gating, so
+     * it must not depend on the main emission block executing.
+     */
+    private fun emitDeathBarriers(client: Minecraft) {
+        val fill = ARGB.multiplyAlpha(DEATH_BARRIER_COLOR, DEATH_BARRIER_FILL_ALPHA)
+        client.collectPerTickGizmos().use {
+            for (barrier in DeathBarriers.lethalBoxes()) {
+                Gizmos.cuboid(barrier, GizmoStyle.strokeAndFill(DEATH_BARRIER_COLOR, STROKE_WIDTH, fill))
+                    .setAlwaysOnTop()
+            }
+        }
+    }
+
     /** Draws every waypoint's marker, then (when `chain`) the tracer linking this phase's spots. */
     private fun emitGroup(waypoints: List<Waypoint>, eye: Vec3, chain: Boolean) {
+        if (!PeekConfig.get().spotsEnabled) return // the Spots master toggle hides the chain too
         emitMarkers(waypoints, eye)
         if (chain) emitChain(waypoints)
     }
@@ -354,6 +391,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     private fun emitChain(waypoints: List<Waypoint>) {
         if (waypoints.size < 2) return
         val config = PeekConfig.get()
+        if (!config.tracersEnabled) return
         val width = config.tracerThickness
         val alpha = config.tracerAlpha
         for (i in 0 until waypoints.size - 1) {
@@ -436,10 +474,10 @@ class WaypointRenderer(private val dungeon: DungeonState) {
      * there) or the phase ends. Spots with `tracer: false` opt out, as they do for chains.
      */
     private fun emitCrosshairTracers(player: Player, waypoints: List<Waypoint>) {
-        if (evokedRoutes.isEmpty()) return
+        val config = PeekConfig.get()
+        if (evokedRoutes.isEmpty() || !config.spotsEnabled || !config.tracersEnabled) return
         // Start a little ahead of the eye along the view, so the line reads as leaving the crosshair.
         val start = player.eyePosition.add(player.lookAngle.scale(CROSSHAIR_TRACER_LEAD))
-        val config = PeekConfig.get()
         for (waypoint in waypoints) {
             val route = waypoint.route ?: continue
             if (waypoint.trigger == null || !waypoint.tracer || route !in evokedRoutes) continue
@@ -454,12 +492,19 @@ class WaypointRenderer(private val dungeon: DungeonState) {
      * bright pulse of its route's evocation flash, the whole marker draws at boosted exposure.
      */
     private fun emitMarker(marker: Marker, eye: Vec3) {
+        // Master toggle, glow (fill opacity) and outline thickness come from the Settings sliders, per
+        // marker family (Dungeon Breaker Blocks vs Spots).
+        val config = PeekConfig.get()
+        val isDbBlock = marker is DungeonBreakerBlock
+        if (!(if (isDbBlock) config.dbBlocksEnabled else config.spotsEnabled)) return
         val flash = flashPulse(marker)
         val base = vibrant(marker.color)
         val color = if (flash) boostColor(base) else base
-        val fillAlpha = if (flash) minOf(1.0f, FILL_ALPHA * FLASH_BOOST) else FILL_ALPHA
+        val glow = if (isDbBlock) config.dbBlockGlow else config.spotGlow
+        val baseWidth = if (isDbBlock) config.dbBlockThickness else config.spotThickness
+        val fillAlpha = if (flash) minOf(1.0f, glow * FLASH_BOOST) else glow
         val distance = eye.distanceTo(marker.center)
-        val strokeWidth = strokeWidthAt(distance) * (if (flash) FLASH_BOOST else 1.0f)
+        val strokeWidth = strokeWidthAt(distance, baseWidth) * (if (flash) FLASH_BOOST else 1.0f)
         val stroke = ARGB.opaque(color)
         val fill = ARGB.multiplyAlpha(color, fillAlpha)
 
@@ -489,16 +534,16 @@ class WaypointRenderer(private val dungeon: DungeonState) {
     }
 
     /**
-     * The outline width for a marker [distance] blocks away: [STROKE_WIDTH] up close, growing linearly
+     * The outline width for a marker [distance] blocks away: `base` up close, growing linearly
      * from [OUTLINE_GROW_START] to [OUTLINE_GROW_MAX]× at [OUTLINE_GROW_END] blocks and capped there. The
      * gizmo stroke is screen-space, so without this a far (tiny) box keeps only a hairline outline; the
      * growth undoes that, and melts back to the plain width as the player approaches.
      */
-    private fun strokeWidthAt(distance: Double): Float {
-        if (distance <= OUTLINE_GROW_START) return STROKE_WIDTH
+    private fun strokeWidthAt(distance: Double, base: Float): Float {
+        if (distance <= OUTLINE_GROW_START) return base
         val t = ((distance - OUTLINE_GROW_START) / (OUTLINE_GROW_END - OUTLINE_GROW_START))
             .coerceAtMost(1.0).toFloat()
-        return STROKE_WIDTH * (1.0f + (OUTLINE_GROW_MAX - 1.0f) * t)
+        return base * (1.0f + (OUTLINE_GROW_MAX - 1.0f) * t)
     }
 
     /**
@@ -521,8 +566,9 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         Gizmos.cuboid(base, GizmoStyle.stroke(ARGB.opaque(color), strokeWidth)).setAlwaysOnTop()
     }
 
-    /** Draws each standalone [PathRibbon] as its flowing chevron trail. */
+    /** Draws each standalone [PathRibbon] as its flowing chevron trail (Settings → Path master toggle). */
     private fun emitPaths(paths: List<PathRibbon>, eye: Vec3) {
+        if (!PeekConfig.get().pathsEnabled) return
         for (path in paths) emitPath(path.points, path.color, eye)
     }
 
@@ -578,7 +624,12 @@ class WaypointRenderer(private val dungeon: DungeonState) {
 
     companion object {
         private const val STROKE_WIDTH = 2.0f
-        private const val FILL_ALPHA = 0.20f
+
+        /** Warning red of the `/pa dev deathbarrier` boxes, matching the Death zone alert widget. */
+        private val DEATH_BARRIER_COLOR = 0xFFFF3B3B.toInt()
+
+        /** Kept faint — the barriers are room-sized, a regular fill would wash out the whole view. */
+        private const val DEATH_BARRIER_FILL_ALPHA = 0.12f
         private const val BEAM_ALPHA = 0.10f
         private const val BEAM_HEIGHT = 24.0
         private const val DB_LABEL_SCALE = 1.5f
@@ -600,7 +651,7 @@ class WaypointRenderer(private val dungeon: DungeonState) {
         /** Perceived-luminance floor every rendered color is lifted to (BT.709 weights), for dark rooms. */
         private const val VIBRANT_LUMINANCE = 0.6f
 
-        /** Distance (blocks) where marker outlines start growing; nearer markers keep [STROKE_WIDTH]. */
+        /** Distance (blocks) where marker outlines start growing; nearer markers keep their base width. */
         private const val OUTLINE_GROW_START = 12.0
 
         /** Distance where the outline growth stops — [OUTLINE_GROW_MAX]× from here on out. */

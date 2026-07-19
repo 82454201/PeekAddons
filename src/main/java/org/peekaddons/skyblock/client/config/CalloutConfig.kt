@@ -1,6 +1,9 @@
 package org.peekaddons.skyblock.client.config
 
-/* Callouts are party chat messages that are automatically sent when triggered, this is the config of the callouts in the dashboard */
+/*
+ * Callouts are party chat messages that are automatically sent when triggered; this is the dashboard state
+ * for them, keyed by `partychat.json` key: the per-key enable toggles and text overrides.
+ */
 class CalloutConfig {
 
     @JvmField var enabled = true

@@ -1,6 +1,13 @@
 {
   "bosses": ["MAXOR"],
   "defaultOn": false,
-  "callouts":
-  { "guide":"getLeftCrystal", "atSec": 0 }
+  "callouts": [ { "guide":"getLeftCrystal", "atSec": 0 } ],
+  "spots": [
+    {
+      "label": "Left Jerrychine",
+      "pos": [79, 221, 52],
+      "tracer": true,
+      "icon": "GOLDEN_HORSE_ARMOR"
+    }
+  ]
 }

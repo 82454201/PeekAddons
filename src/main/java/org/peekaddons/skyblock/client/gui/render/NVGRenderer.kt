@@ -25,6 +25,9 @@ import org.lwjgl.nanovg.NanoVG.nvgRoundedRect
 import org.lwjgl.nanovg.NanoVG.nvgSave
 import org.lwjgl.nanovg.NanoVG.nvgScale
 import org.lwjgl.nanovg.NanoVG.nvgScissor
+import org.lwjgl.nanovg.NanoVG.nvgStroke
+import org.lwjgl.nanovg.NanoVG.nvgStrokeColor
+import org.lwjgl.nanovg.NanoVG.nvgStrokeWidth
 import org.lwjgl.nanovg.NanoVG.nvgText
 import org.lwjgl.nanovg.NanoVG.nvgTextAlign
 import org.lwjgl.nanovg.NanoVG.nvgTextBounds
@@ -140,6 +143,17 @@ object NVGRenderer {
         color(argb)
         nvgFillColor(vg, COLOR)
         nvgFill(vg)
+    }
+
+    /** Outline-only rounded rectangle; the stroke is centered on the rectangle's edge. */
+    @JvmStatic
+    fun rectOutline(x: Float, y: Float, w: Float, h: Float, argb: Int, radius: Float, strokeWidth: Float = 1f) {
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, x, y, w, h, radius)
+        color(argb)
+        nvgStrokeColor(vg, COLOR)
+        nvgStrokeWidth(vg, strokeWidth)
+        nvgStroke(vg)
     }
 
     /** Filled rectangle. */

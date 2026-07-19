@@ -1,8 +1,7 @@
 {
   "bosses": ["MAXOR"],
   "defaultOn": false,
-  "callouts":
-  { "guide":"getLeftCrystal", "atSec": 0 },
+  "callouts": [ { "guide":"getLeftCrystal", "atSec": 0 } ],
   "spots": [
     {
       "label": "Left lava pool",

@@ -21,6 +21,7 @@ import org.peekaddons.skyblock.client.gui.hud.widgets.GuideWidget
 import org.peekaddons.skyblock.client.parser.ScoreboardParser
 import org.peekaddons.skyblock.client.parser.TabListParser
 import org.peekaddons.skyblock.client.util.TextUtil
+import org.peekaddons.skyblock.client.waypoint.build.DeathBarriers
 import org.peekaddons.skyblock.client.waypoint.render.WaypointRenderer
 
 /* Client-side chat commands */
@@ -68,6 +69,7 @@ object Commands {
                     .executes(::toggleDev)
                     .then(ClientCommands.literal("countdown").executes(::devCountdown))
                     .then(ClientCommands.literal("guide").executes(::devGuide))
+                    .then(ClientCommands.literal("deathbarrier").executes(::toggleDeathBarrier))
                     .then(
                         ClientCommands.argument("class", StringArgumentType.word())
                             .suggests(CLASS_SUGGESTIONS)
@@ -112,6 +114,14 @@ object Commands {
         return Command.SINGLE_SUCCESS
     }
     /* DEV COMMANDS, NOT TO BE USED ON HYPIXEL! */
+    private fun toggleDeathBarrier(context: CommandContext<FabricClientCommandSource>): Int {
+        val shown = DeathBarriers.toggle()
+        context.source.sendFeedback(
+            Component.literal("peekaddons: death barrier boxes " + if (shown) "shown" else "hidden"),
+        )
+        return Command.SINGLE_SUCCESS
+    }
+
     private fun devCountdown(context: CommandContext<FabricClientCommandSource>): Int {
         val started = Countdowns.startTest()
         context.source.sendFeedback(

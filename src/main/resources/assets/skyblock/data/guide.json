@@ -17,6 +17,11 @@
     "pyBugattiReady": [
       { "text": "PURPLE", "color": "PURPLE", "bold": true },
       { "text": " PILLAR READY!"}
+    ],
+    "I4": [
+      { "text": "Wait for "},
+      { "text": "GOLDOR", "bold": true},
+      { "text": " to start"}
     ]
   },
   "timedMessages": {
@@ -33,6 +38,9 @@
     "sscStart": [
       { "text": "Go to Simon Says "},
       { "text": "NOW!", "color": "RED", "bold": true }
+    ],
+    "gotoI4": [
+      {"text": "Go to I4"}
     ],
     "leadMaxorBeam": [ { "text": "Lead Maxor to the beam" } ],
     "crushStorm3": [ { "text": "Lower the pillar in: 3" } ],

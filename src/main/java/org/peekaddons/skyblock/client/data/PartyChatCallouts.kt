@@ -2,9 +2,9 @@ package org.peekaddons.skyblock.client.data
 
 /**
  * Editable party-chat callout templates, loaded from `config/peekaddons/partychat.json` by [JSONDataLoader].
- * A flat map of key → message text: a spot's [JSONData.TriggerData.partyChat] names one of these keys, and
- * the mod sends its text as `/pc <text>` when the player reaches the spot (still toggleable/overridable
- * per spot in the dashboard).
+ * A flat map of key → message text: the dashboard's Callouts panel lists every key (each toggleable, its
+ * text overridable per key), and a trigger's [JSONData.TriggerData.partyChat] names the key whose text is
+ * sent as `/pc <text>` when the trigger fires.
  *
  * ```json
  * { "atSSC": "@Healer I'm at Simon Says!" }

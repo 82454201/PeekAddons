@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "skyblock",
   "version": "${version}",
-  "name": "peekaddons",
+  "name": "PeekAddons",
   "description": "F7/M7 dungeon guide for Hypixel SkyBlock: in-world waypoints, routes, and HUD timers.",
   "authors": ["82454201"],
   "contact": {},

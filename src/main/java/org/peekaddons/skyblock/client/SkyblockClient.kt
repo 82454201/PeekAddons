@@ -14,6 +14,7 @@ import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.dungeon.DungeonPlayer
 import org.peekaddons.skyblock.client.dungeon.DungeonState
 import org.peekaddons.skyblock.client.gui.dashboard.Keybinds
+import org.peekaddons.skyblock.client.gui.hud.DeathZoneVignette
 import org.peekaddons.skyblock.client.gui.hud.Hud
 import org.peekaddons.skyblock.client.gui.render.NVGPIPRenderer
 import org.peekaddons.skyblock.client.waypoint.render.WaypointIconOverlay
@@ -61,6 +62,9 @@ object SkyblockClient : ClientModInitializer {
 
         // The HUD layer (e.g. the "EARLY ENTER 2" Goldor countdown), positioned via /pa hud.
         Hud.register()
+
+        // Vanilla's world-border red vignette while inside a Goldor death barrier, layered like the real one.
+        DeathZoneVignette.register()
 
         // World-anchored sprite icons for waypoints, drawn as a 2D HUD overlay (the gizmo engine can't
         // render textures).

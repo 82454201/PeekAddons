@@ -21,6 +21,9 @@ hs_err_pid*
 # Local dev auth config
 /.config/
 
+# Local MCP server config
+/.mcp.json
+
 # Local dashboard preview harness
 /src/preview/java/org/peekaddons/skyblock/preview/
 

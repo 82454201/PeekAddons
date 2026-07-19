@@ -4,12 +4,13 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import org.peekaddons.skyblock.client.config.PeekConfig
-import org.peekaddons.skyblock.client.data.RouteData
+import org.peekaddons.skyblock.client.data.JSONDataLoader
 
 object Callouts {
 
+    /** One dashboard callout row: a `partychat.json` key and the `/pc` text it currently sends. */
     class Entry(
-        @get:JvmName("label") val label: String,
+        @get:JvmName("key") val key: String,
         @get:JvmName("text") val text: String?,
     )
 
@@ -31,24 +32,15 @@ object Callouts {
         )
     }
 
+    /**
+     * The dashboard rows: every `partychat.json` template in file order, keyed by its json key — the
+     * text is the per-key dashboard override when set, else the template. The panel mirrors the file
+     * the way the Classes panel mirrors the route roster; a template shows whether or not a trigger
+     * references it yet.
+     */
     @JvmStatic
     fun entries(): List<Entry> {
         val callouts = PeekConfig.get().callouts
-        val byLabel = LinkedHashMap<String, Entry>()
-        for (routes in RouteData.all().values) {
-            for (phaseRoutes in routes.phases.values) {
-                for (spot in phaseRoutes.spots) {
-                    val label = spot.label ?: continue
-                    val text = spot.trigger?.callout ?: continue
-                    byLabel.putIfAbsent(label, Entry(label, callouts.textOr(label, text)))
-                }
-                for (blockTrigger in phaseRoutes.blockTriggers) {
-                    val label = blockTrigger.label ?: continue
-                    val text = blockTrigger.trigger.callout ?: continue
-                    byLabel.putIfAbsent(label, Entry(label, callouts.textOr(label, text)))
-                }
-            }
-        }
-        return ArrayList(byLabel.values)
+        return JSONDataLoader.partyChatTemplates().map { (key, text) -> Entry(key, callouts.textOr(key, text)) }
     }
 }

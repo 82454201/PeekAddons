@@ -1,0 +1,29 @@
+{
+  "bosses": ["STORM", "GOLDOR"],
+  "defaultOn": false,
+  "callouts": [
+    { "guide": "gotoI4", "atSec": 30 }
+  ],
+  "spots": [
+    {
+      "label": "Spring Boots Jump",
+      "pos": [92, 115, 44],
+      "icon": "JUMP_BOOST"
+    },
+    {
+      "label": "Dig here",
+      "pos": [92,132,45]
+    },
+    { "label": "I4", "pos": [[64, 127, 36], [62, 127, 34]], "tracer": false,
+      "trigger": { "guide": "I4" } }
+  ],
+  "dbBlocks": [
+    {
+      "from": [91,132,45],
+      "to": [90,133,45]
+    }
+  ],
+  "paths": [
+    { "points": [[89, 132, 45], [85, 127, 45], [81, 127, 45], [76, 127, 42], [73, 127, 37],[68, 126, 35],[64,127,35]] }
+  ]
+}

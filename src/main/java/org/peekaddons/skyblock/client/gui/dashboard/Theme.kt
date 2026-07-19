@@ -31,6 +31,9 @@ object Theme {
     /** Section-header bar in a panel body — the topbar's look, darkened. */
     @JvmField var HEADER_BG = 0
 
+    /** Backing bar of a tree title row (the parent carrying a tree's master toggle) — panel bg, brightened. */
+    @JvmField var TREE_TITLE_BG = 0
+
     @JvmField var ACCENT = 0
     @JvmField var ACCENT_DIM = 0
 
@@ -40,6 +43,9 @@ object Theme {
 
     @JvmField var TOGGLE_OFF = 0
     @JvmField var TOGGLE_KNOB = 0
+
+    /** Outline around the toggle switch track, on both states. */
+    @JvmField var TOGGLE_OUTLINE = 0
 
     @JvmField var DIVIDER = 0
 
@@ -99,6 +105,7 @@ object Theme {
         ROW_BG = 0xFF2E2E38.toInt()
         ROW_BG_HOVER = 0xFF353541.toInt()
         HEADER_BG = 0xFF22222A.toInt()
+        TREE_TITLE_BG = 0xFF3A3A47.toInt()
         ACCENT = 0xFF4F9DF7.toInt()
         ACCENT_DIM = 0xFF34527A.toInt()
         TEXT = 0xFFE6E6EA.toInt()
@@ -106,6 +113,7 @@ object Theme {
         TEXT_ON_ACCENT = 0xFFFFFFFF.toInt()
         TOGGLE_OFF = 0xFF3A3A44.toInt()
         TOGGLE_KNOB = 0xFFE6E6EA.toInt()
+        TOGGLE_OUTLINE = 0xFF5A5A66.toInt()
         DIVIDER = 0xFF15151A.toInt()
         TREE_LINE = 0xFF3A3A44.toInt()
         WATERMARK = 0x1AFFFFFF
@@ -147,6 +155,7 @@ object Theme {
                 "rowBg" -> ROW_BG = argb
                 "rowBgHover" -> ROW_BG_HOVER = argb
                 "headerBg" -> HEADER_BG = argb
+                "treeTitleBg" -> TREE_TITLE_BG = argb
                 "accent" -> ACCENT = argb
                 "accentDim" -> ACCENT_DIM = argb
                 "text" -> TEXT = argb
@@ -154,6 +163,7 @@ object Theme {
                 "textOnAccent" -> TEXT_ON_ACCENT = argb
                 "toggleOff" -> TOGGLE_OFF = argb
                 "toggleKnob" -> TOGGLE_KNOB = argb
+                "toggleOutline" -> TOGGLE_OUTLINE = argb
                 "divider" -> DIVIDER = argb
                 "treeLine" -> TREE_LINE = argb
                 "watermark" -> WATERMARK = argb
