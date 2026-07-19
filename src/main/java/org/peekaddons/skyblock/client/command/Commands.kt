@@ -8,7 +8,9 @@ import com.mojang.brigadier.suggestion.SuggestionProvider
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.event.Event
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
 import org.peekaddons.skyblock.client.SkyblockClient
 import org.peekaddons.skyblock.client.config.PeekConfig
 import org.peekaddons.skyblock.client.config.Presets
@@ -36,10 +38,21 @@ object Commands {
         builder.buildFuture()
     }
 
+    /**
+     * The registration phase for our commands, ordered AFTER the default phase. Brigadier merges
+     * same-name literals and the LAST `.executes` set on a node wins, so registering after every
+     * default-phase mod makes bare `/pa` ours even when another mod (e.g. SkyHanni) also registers
+     * it. The other mod's own `/pa <sub>` children survive the merge, except those sharing our
+     * subcommand names — ours win the same way.
+     */
+    private val LATE_PHASE = Identifier.parse("skyblock:late")
+
     /* Registers the commands. Call once from the client initializer. */
     @JvmStatic
     fun register() {
+        ClientCommandRegistrationCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, LATE_PHASE)
         ClientCommandRegistrationCallback.EVENT.register(
+            LATE_PHASE,
             ClientCommandRegistrationCallback { dispatcher, _ ->
                 dispatcher.register(root("peekaddons"))
                 dispatcher.register(root("pa"))
