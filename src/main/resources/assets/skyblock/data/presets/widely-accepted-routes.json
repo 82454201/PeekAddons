@@ -1,0 +1,45 @@
+{
+  "title": "Widely accepted routes",
+  "author": "Peek82454201",
+  "classes": {
+    "ARCHER": { "enabled": true, "enabledRoutes": ["earlyEnter2", "ssc"] },
+    "BERSERKER": { "enabled": true, "enabledRoutes": ["i4", "rightBonzoJump", "rightJerrychine", "rightSpringBoots"] },
+    "HEALER": { "enabled": true, "enabledRoutes": ["earlyEnter3", "predevice"] },
+    "MAGE": { "enabled": true, "enabledRoutes": ["coring", "earlyEnter2", "py", "leftBonzoJump", "leftJerrychine", "leftSpringBoots"] },
+    "TANK": { "enabled": true, "enabledRoutes": ["maxorTank", "necronTank", "py"] }
+  },
+  "goldor": {
+    "1": {
+      "Terminal 1": "Tank",
+      "Terminal 2": "Tank",
+      "Terminal 3": "Mage",
+      "Terminal 4": "Mage",
+      "Left lever": "Archer",
+      "Right lever": "Archer"
+    },
+    "2": {
+      "Terminal 1": "Tank",
+      "Terminal 2": "Mage",
+      "Terminal 3": "Berserker",
+      "Terminal 4": "Berserker",
+      "Terminal 5": "Archer",
+      "Top lever": "Healer",
+      "Bottom lever": "Archer"
+    },
+    "3": {
+      "Terminal 1": "Tank",
+      "Terminal 2": "Healer",
+      "Terminal 3": ["Berserker", "Archer"],
+      "Left lever": "Archer",
+      "Right lever": "Archer"
+    },
+    "4": {
+      "Terminal 1": "Tank",
+      "Terminal 2": "Archer",
+      "Terminal 3": "Berserker",
+      "Terminal 4": "Healer",
+      "Left lever": "Healer",
+      "Right lever": "Healer"
+    }
+  }
+}

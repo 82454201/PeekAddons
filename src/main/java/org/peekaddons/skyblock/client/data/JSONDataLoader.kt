@@ -13,6 +13,7 @@ import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import org.peekaddons.skyblock.client.config.Presets
 import org.peekaddons.skyblock.client.dungeon.DungeonClass
 import org.peekaddons.skyblock.client.dungeon.DungeonPhase
 import org.peekaddons.skyblock.client.gui.dashboard.Theme
@@ -66,6 +67,9 @@ object JSONDataLoader {
     /** The route roster folder: one file per route, the filename (minus `.json`) being the route key. */
     private const val ROUTES_DIR = "routes"
 
+    /** The bundled default presets folder, seeded copy-if-missing into `config/peekaddons/presets/`. */
+    private const val PRESETS_DIR = "presets"
+
     /** The pre-folder single-file roster; still recognized and migrated into [ROUTES_DIR] once. */
     private const val LEGACY_ROUTES_FILE = "routes.json"
 
@@ -97,6 +101,9 @@ object JSONDataLoader {
         // Goldor terminal-phase objectives: terminals/devices/levers assigned to classes per section.
         RouteData.compileGoldor(load(GOLDOR_FILE, GoldorData::class.java) { GoldorData() })
         RouteData.compile()
+        // Bundled default presets: copy any missing ones into presets/, then refresh the dashboard list.
+        seedPresets()
+        Presets.reload()
         LOGGER.info("Loaded F7 data + guide texts from {} ({} file(s) auto-seeded)", DIR, seededThisReload)
     }
 
@@ -116,7 +123,8 @@ object JSONDataLoader {
         for (fileName in files) {
             if (forceReseed(fileName)) copied++
         }
-        copied += forceReseedRoutes()
+        copied += forceReseedDir(ROUTES_DIR, "route")
+        copied += forceReseedDir(PRESETS_DIR, "preset")
         reload()
         return copied
     }
@@ -136,7 +144,7 @@ object JSONDataLoader {
             migrateLegacyRoutes(dir)
             if (!Files.isDirectory(dir)) seedRoutesDir(dir)
             if (!Files.isDirectory(dir)) return data
-            for (file in listRouteFiles(dir)) {
+            for (file in listJsonFiles(dir)) {
                 val key = file.fileName.toString().removeSuffix(".json")
                 try {
                     Files.newBufferedReader(file).use { reader ->
@@ -198,9 +206,9 @@ object JSONDataLoader {
     private fun seedRoutesDir(dest: Path) {
         try {
             Files.createDirectories(dest)
-            withBundledRoutesResource { bundled ->
+            withBundledDirResource(ROUTES_DIR) { bundled ->
                 var copied = 0
-                for (file in listRouteFiles(bundled)) {
+                for (file in listJsonFiles(bundled)) {
                     val target = dest.resolve(file.fileName.toString())
                     if (!Files.exists(target)) {
                         Files.copy(file, target)
@@ -215,49 +223,77 @@ object JSONDataLoader {
         }
     }
 
-    /** fullreload for the routes folder: overwrites every bundled route file; extra user files stay. */
-    private fun forceReseedRoutes(): Int {
-        var copied = 0
+    /**
+     * Seeds any missing bundled default preset into `presets/` — per file on EVERY reload, unlike the
+     * routes folder's seed-once-when-missing: the presets folder always exists (the dashboard creates
+     * it), so a folder-level check would never fire and new bundled defaults would never arrive.
+     */
+    private fun seedPresets() {
         try {
-            val dest = DIR.resolve(ROUTES_DIR)
+            val dest = DIR.resolve(PRESETS_DIR)
             Files.createDirectories(dest)
-            val sourceTree = FabricLoader.getInstance().gameDir.resolve("../$SOURCE_BASE$ROUTES_DIR").normalize()
-            if (Files.isDirectory(sourceTree)) {
-                for (file in listRouteFiles(sourceTree)) {
-                    Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
-                    copied++
-                }
-                LOGGER.info("fullreload: overwrote {} route file(s) from source tree {}", copied, sourceTree)
-            } else {
-                withBundledRoutesResource { bundled ->
-                    for (file in listRouteFiles(bundled)) {
-                        Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+            withBundledDirResource(PRESETS_DIR) { bundled ->
+                var copied = 0
+                for (file in listJsonFiles(bundled)) {
+                    val target = dest.resolve(file.fileName.toString())
+                    if (!Files.exists(target)) {
+                        Files.copy(file, target)
                         copied++
                     }
-                    LOGGER.info("fullreload: overwrote {} route file(s) from the bundled resources", copied)
+                }
+                if (copied > 0) {
+                    seededThisReload += copied
+                    LOGGER.info("Auto-seeded {} preset file(s) into presets/ from the bundled defaults", copied)
                 }
             }
         } catch (e: Exception) {
-            LOGGER.warn("fullreload: failed to overwrite the routes folder", e)
+            LOGGER.warn("Failed to seed the presets folder from the bundled defaults", e)
+        }
+    }
+
+    /** fullreload for a bundled data folder: overwrites every bundled file in it; extra user files stay. */
+    private fun forceReseedDir(subdir: String, what: String): Int {
+        var copied = 0
+        try {
+            val dest = DIR.resolve(subdir)
+            Files.createDirectories(dest)
+            val sourceTree = FabricLoader.getInstance().gameDir.resolve("../$SOURCE_BASE$subdir").normalize()
+            if (Files.isDirectory(sourceTree)) {
+                for (file in listJsonFiles(sourceTree)) {
+                    Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+                    copied++
+                }
+                LOGGER.info("fullreload: overwrote {} {} file(s) from source tree {}", copied, what, sourceTree)
+            } else {
+                withBundledDirResource(subdir) { bundled ->
+                    for (file in listJsonFiles(bundled)) {
+                        Files.copy(file, dest.resolve(file.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+                        copied++
+                    }
+                    LOGGER.info("fullreload: overwrote {} {} file(s) from the bundled resources", copied, what)
+                }
+            }
+        } catch (e: Exception) {
+            LOGGER.warn("fullreload: failed to overwrite the {} folder", what, e)
         }
         return copied
     }
 
-    /** The `.json` files of a routes folder, in filename order (= route order everywhere). */
-    private fun listRouteFiles(dir: Path): List<Path> =
+    /** The `.json` files of a data folder, in filename order (= route/list order everywhere). */
+    private fun listJsonFiles(dir: Path): List<Path> =
         Files.list(dir).use { stream ->
             stream.filter { it.fileName.toString().endsWith(".json") }.sorted().toList()
         }
 
     /**
-     * Invokes [action] with the bundled `routes/` defaults folder from the classpath. In a dev run that is
-     * a plain directory; in a real install it lives inside the mod jar, so the jar filesystem is opened
-     * (and closed again only if this call created it — never a shared one).
+     * Invokes [action] with a bundled defaults folder (`routes/`, `presets/`) from the classpath. In a dev
+     * run that is a plain directory; in a real install it lives inside the mod jar, so the jar filesystem
+     * is opened (and closed again only if this call created it — never a shared one).
      */
-    private fun withBundledRoutesResource(action: (Path) -> Unit) {
-        val url = JSONDataLoader::class.java.getResource(RESOURCE_BASE + ROUTES_DIR)
+    private fun withBundledDirResource(subdir: String, action: (Path) -> Unit) {
+        val url = JSONDataLoader::class.java.getResource(RESOURCE_BASE + subdir)
         if (url == null) {
-            LOGGER.warn("No bundled default resources for the routes folder")
+            LOGGER.warn("No bundled default resources for the {} folder", subdir)
             return
         }
         val uri = url.toURI()
@@ -269,7 +305,7 @@ object JSONDataLoader {
                 FileSystems.getFileSystem(uri)
             }
             try {
-                action(fs.getPath(RESOURCE_BASE + ROUTES_DIR))
+                action(fs.getPath(RESOURCE_BASE + subdir))
             } finally {
                 created?.close()
             }
