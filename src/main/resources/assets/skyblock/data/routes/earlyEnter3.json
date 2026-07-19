@@ -1,3 +1,26 @@
 {
-  "bosses": ["GOLDOR"]
+  "bosses": ["GOLDOR"],
+  "sections": {
+    "1": {
+      "spots": [
+        {
+          "label": "Early Enter 3",
+          "pos": [19, 130, 137],
+          "tracer": false
+        },
+        {
+          "label": "Early Enter 3",
+          "pos": [[1,109,105],[2,109,103]],
+          "tracer": true,
+          "trigger": { "partyChat": "atEE3" }
+        }
+      ],
+      "dbBlocks": [
+        {
+          "from": [18, 130, 137],
+          "to": [16, 131, 137]
+        }
+      ]
+    }
+  }
 }

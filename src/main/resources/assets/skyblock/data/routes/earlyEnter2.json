@@ -9,6 +9,12 @@
           "untilSec": 10,
           "tracer": false,
           "countdown": 10
+        },
+        {
+          "label": "Early Enter 2",
+          "pos": [[58,109,131],[57,109,130]],
+          "tracer": true,
+          "trigger": { "partyChat": "atEE2" }
         }
       ],
       "dbBlocks": [

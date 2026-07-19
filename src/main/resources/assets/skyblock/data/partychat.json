@@ -1,6 +1,8 @@
 {
-  "atArrows": "at Arrows Device",
+  "atArrows": "at Arrows Device!",
   "atLevers": "at Levers Device!",
   "atSS": "at SS Device!",
-  "atSSC": "Healer, I'm at SS!"
+  "atSSC": "Healer, I'm at SS!",
+  "atEE2": "at Early Enter 2!",
+  "atEE3": "at Early Enter 3!"
 }
