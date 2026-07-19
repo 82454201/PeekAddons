@@ -28,7 +28,7 @@ import java.util.Locale
 class DashboardView(private val requestClose: () -> Unit) {
 
     private enum class Category(val label: String) {
-        CLASSES("Classes"), CALLOUTS("Callouts"), GOLDOR("Goldor"), PRESETS("Presets"), SETTINGS("Settings"), ABOUT("About")
+        CLASSES("Classes"), CALLOUTS("Callouts"), GOLDOR("Goldor"), PRESETS("Presets"), SETTINGS("Settings")
     }
 
     // --- item model (shared by draw + click across all categories) ---------
@@ -105,7 +105,6 @@ class DashboardView(private val requestClose: () -> Unit) {
             Category.GOLDOR -> emptyList() // custom-drawn (the progression line), no item rows
             Category.PRESETS -> presetItems()
             Category.SETTINGS -> settingsItems()
-            Category.ABOUT -> emptyList()
         }
         placed = layout(items)
         // Clamp the scroll to the content: rows past the cutoff (right above the watermark) can scroll up.
@@ -392,13 +391,6 @@ class DashboardView(private val requestClose: () -> Unit) {
     private fun drawBody() {
         if (category == Category.GOLDOR) {
             drawGoldor()
-            return
-        }
-        if (category == Category.ABOUT) {
-            val msg = category.label + " — coming soon"
-            val b = panelBody()
-            val x = b.x + (b.w - NVGRenderer.textWidth(msg, Theme.FONT)) / 2f
-            ntext(msg, x, b.y + b.h / 2f - 4, Theme.FONT, Theme.TEXT_MUTED)
             return
         }
         if (category == Category.CLASSES) drawClassWatermark()
